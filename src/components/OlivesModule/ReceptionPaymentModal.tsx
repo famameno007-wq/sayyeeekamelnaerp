@@ -3,6 +3,8 @@ import { X, CheckCircle, DollarSign, AlertCircle, ShieldCheck, CreditCard, Bankn
 import { OliveReception } from '../../types/production';
 import { Language, tr, isRtlLang, formatPaymentModeLabel } from '../../lib/i18n';
 import { getLocalTodayIsoDate } from '../../lib/dateUtils';
+import { useBackdropClose } from '../../lib/useBackdropClose';
+import { ModalPortal } from '../Common/ModalPortal';
 
 export interface ReceptionPaymentSubmitPayload {
   receptionId: string;
@@ -40,6 +42,7 @@ export const ReceptionPaymentModal: React.FC<ReceptionPaymentModalProps> = ({
   const [showConfirm, setShowConfirm] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const backdropProps = useBackdropClose(onClose, isSubmitting);
 
   const numAmount = typeof paymentAmount === 'number' ? paymentAmount : 0;
 
@@ -90,7 +93,12 @@ export const ReceptionPaymentModal: React.FC<ReceptionPaymentModalProps> = ({
   };
 
   return (
-    <div dir={isRtl ? 'rtl' : 'ltr'} className="fixed inset-0 z-[60] bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 erp-fade-enter">
+    <ModalPortal>
+    <div
+      dir={isRtl ? 'rtl' : 'ltr'}
+      {...backdropProps}
+      className="fixed inset-0 z-[60] bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 erp-fade-enter"
+    >
       <div className="erp-glass-surface rounded-t-3xl sm:rounded-3xl max-w-lg w-full overflow-hidden flex flex-col max-h-[92dvh] erp-sheet-enter">
         <div className="sm:hidden flex justify-center pt-2.5 pb-1 bg-[#1c1730]/95 shrink-0">
           <span className="w-10 h-1 rounded-full bg-white/25" />
@@ -375,6 +383,7 @@ export const ReceptionPaymentModal: React.FC<ReceptionPaymentModalProps> = ({
         )}
       </div>
     </div>
+    </ModalPortal>
   );
 };
 

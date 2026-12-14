@@ -164,7 +164,8 @@ html[data-erp-theme="light"] ::-webkit-scrollbar-thumb:hover {
 }
 
 /* Light Mode Glass & Surface Primitives */
-html[data-erp-theme="light"] .erp-glass-surface {
+html[data-erp-theme="light"] .erp-glass-surface,
+html[data-erp-theme="light"] .erp-page-panel {
   background: linear-gradient(145deg, rgba(255, 255, 255, 0.96), rgba(248, 250, 252, 0.98)) !important;
   border: 1px solid rgba(15, 23, 42, 0.09) !important;
   box-shadow:

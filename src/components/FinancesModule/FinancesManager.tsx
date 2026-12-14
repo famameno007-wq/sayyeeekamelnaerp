@@ -38,6 +38,8 @@ import {
   buildSalesCustomerStatementLine,
 } from '../../lib/statements';
 import { getLocalTodayIsoDate } from '../../lib/dateUtils';
+import { useBackdropClose } from '../../lib/useBackdropClose';
+import { ModalPortal } from '../Common/ModalPortal';
 
 export type ExpenseCreateInput = Omit<ExpenseItem, 'id' | 'created_at'>;
 
@@ -108,6 +110,7 @@ export const FinancesManager: React.FC<FinancesManagerProps> = ({
     useState<ExpenseItem['payment_mode']>('ESPECES');
   const [isSubmittingExpense, setIsSubmittingExpense] = useState(false);
   const [expenseError, setExpenseError] = useState<string | null>(null);
+  const expenseBackdropProps = useBackdropClose(() => setIsExpenseModalOpen(false), isSubmittingExpense);
 
   const [activeTab, setActiveTab] = useState<
     'OVERVIEW' | 'RECEPTIONS_CASH' | 'EXPENSES' | 'PAYROLL'
@@ -1207,8 +1210,10 @@ export const FinancesManager: React.FC<FinancesManagerProps> = ({
 
       {/* Modal Add Expense */}
       {isExpenseModalOpen && (
+        <ModalPortal>
         <div
           dir={isRtl ? 'rtl' : 'ltr'}
+          {...expenseBackdropProps}
           className="fixed inset-0 z-[60] bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 erp-fade-enter"
         >
           <div className="erp-glass-surface rounded-t-3xl sm:rounded-3xl max-w-md w-full max-h-[92dvh] flex flex-col shadow-2xl overflow-hidden erp-sheet-enter pb-safe sm:pb-0">
@@ -1361,6 +1366,7 @@ export const FinancesManager: React.FC<FinancesManagerProps> = ({
             </form>
           </div>
         </div>
+        </ModalPortal>
       )}
     </div>
   );

@@ -23,6 +23,8 @@ import {
 } from '../../lib/i18n';
 import { getLocalTodayIsoDate } from '../../lib/dateUtils';
 import { derivePaymentStatus, round3 } from '../../lib/statements';
+import { useBackdropClose } from '../../lib/useBackdropClose';
+import { ModalPortal } from '../Common/ModalPortal';
 
 export interface PurchasePaymentSubmitPayload {
   purchaseId: string;
@@ -93,6 +95,7 @@ export const PurchasePaymentModal: React.FC<PurchasePaymentModalProps> = ({
   const [showConfirm, setShowConfirm] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const backdropProps = useBackdropClose(onClose, isSubmitting);
 
   const numAmount = typeof paymentAmount === 'number' ? paymentAmount : 0;
   const allowPaymentForm = canPay && remaining > 0.001;
@@ -162,8 +165,10 @@ export const PurchasePaymentModal: React.FC<PurchasePaymentModalProps> = ({
   const unitLabel = purchase.item_type === 'OLIVES' ? tr(lang, 'KG', 'كغ') : tr(lang, 'L', 'ل');
 
   return (
+    <ModalPortal>
     <div
       dir={isRtl ? 'rtl' : 'ltr'}
+      {...backdropProps}
       className="fixed inset-0 z-[60] bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 erp-fade-enter"
     >
       <div className="erp-glass-surface rounded-t-3xl sm:rounded-3xl max-w-xl w-full overflow-hidden flex flex-col max-h-[92dvh] erp-sheet-enter">
@@ -579,5 +584,6 @@ export const PurchasePaymentModal: React.FC<PurchasePaymentModalProps> = ({
         )}
       </div>
     </div>
+    </ModalPortal>
   );
 };

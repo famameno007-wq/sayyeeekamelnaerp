@@ -32,6 +32,7 @@ import {
   shareViaEmail,
   shareNatively,
 } from '../services/receiptShare';
+import { useBackdropClose } from '../lib/useBackdropClose';
 
 interface ReceiptModalProps {
   isOpen: boolean;
@@ -60,6 +61,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
   const [showShareMenu, setShowShareMenu] = useState(false);
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
   const [copied, setCopied] = useState(false);
+  const backdropProps = useBackdropClose(onClose);
 
   if (!isOpen || !movement) return null;
 
@@ -175,6 +177,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
       id="receipt-portal-root"
       dir={isRtl ? 'rtl' : 'ltr'}
       lang={lang}
+      {...backdropProps}
       className="fixed inset-0 z-[60] bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 erp-fade-enter"
     >
       <style>{`

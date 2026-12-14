@@ -12,6 +12,8 @@ import {
 import { CuveDetails, Client, UserSession, AppSettings, Movement } from '../types';
 import confetti from 'canvas-confetti';
 import { Language, tr, isRtlLang, formatNumberLocalized } from '../lib/i18n';
+import { useBackdropClose } from '../lib/useBackdropClose';
+import { ModalPortal } from './Common/ModalPortal';
 
 interface MovementEntryModalProps {
   isOpen: boolean;
@@ -61,6 +63,7 @@ export const MovementEntryModal: React.FC<MovementEntryModalProps> = ({
   const [isCustomDate, setIsCustomDate] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string>('');
+  const backdropProps = useBackdropClose(onClose, isSubmitting);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -180,7 +183,12 @@ export const MovementEntryModal: React.FC<MovementEntryModalProps> = ({
   };
 
   return (
-    <div dir={isAr ? 'rtl' : 'ltr'} className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 erp-fade-enter">
+    <ModalPortal>
+    <div
+      dir={isAr ? 'rtl' : 'ltr'}
+      {...backdropProps}
+      className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 erp-fade-enter"
+    >
       <div className="erp-glass-surface rounded-t-3xl sm:rounded-3xl max-w-lg w-full max-h-[92dvh] flex flex-col overflow-hidden erp-sheet-enter">
         <div className="sm:hidden flex justify-center pt-2.5 pb-1 shrink-0">
           <div className="w-10 h-1 rounded-full bg-violet-300/35" />
@@ -213,7 +221,7 @@ export const MovementEntryModal: React.FC<MovementEntryModalProps> = ({
           </button>
         </div>
 
-        <div className="p-4 sm:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))] sm:pb-6 overflow-y-auto flex-1">
+        <div className="p-4 sm:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))] sm:pb-6 overflow-y-auto min-h-0 flex-1">
         {/* Message d'erreur */}
         {errorMessage && (
           <div className={`mb-4 p-3 bg-rose-500/15 ${isAr ? 'border-r-4 rounded-l-xl' : 'border-l-4 rounded-r-xl'} border-rose-400 text-xs text-rose-200 flex items-start gap-2`}>
@@ -463,5 +471,6 @@ export const MovementEntryModal: React.FC<MovementEntryModalProps> = ({
 
       </div>
     </div>
+    </ModalPortal>
   );
 };

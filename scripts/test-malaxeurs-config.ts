@@ -13,6 +13,8 @@ import {
   parseMalaxeurNumbersFromBatch,
   resolveConfiguredMalaxeurs,
 } from '../src/lib/triturationWorkflow';
+import { filterAndRankParties } from '../src/components/OlivesModule/SearchablePartySelect';
+import type { Party } from '../src/types/stock';
 
 // 1. Default malaxeurs when not yet configured
 const fallbackList = resolveConfiguredMalaxeurs(null);
@@ -333,4 +335,121 @@ assert.ok(
   'SettingsView must include the Malaxeurs configuration tab'
 );
 
-console.log('✅ Tous les tests Malaxeurs, libération à la saisie huile & suppression bons sont VALIDÉS.');
+// 7. Searchable client dropdown in Nouveau Bon de Réception Olives (200+ clients, prefix-first search)
+const bulkParties: Party[] = Array.from({ length: 220 }, (_, i) => ({
+  id: `p-${i + 1}`,
+  code: `CLI-${String(i + 1).padStart(3, '0')}`,
+  name:
+    i === 150
+      ? 'Mourad Ben Salah'
+      : i === 180
+      ? 'Ali Mansour'
+      : i === 199
+      ? 'محمد الطرابلسي'
+      : `Client_${i + 1}`,
+  phone: `9800${String(i + 1).padStart(4, '0')}`,
+}));
+const mMatches = filterAndRankParties(bulkParties, 'm');
+assert.equal(
+  mMatches[0]?.id,
+  'p-151',
+  'Prefix match ("Mourad Ben Salah") must rank first from the first letter "m"'
+);
+assert.ok(
+  mMatches.some((p) => p.id === 'p-181'),
+  'Word-prefix match ("Ali Mansour") must also match "m"'
+);
+const arabicFirstLetter = filterAndRankParties(bulkParties, 'م');
+assert.equal(
+  arabicFirstLetter[0]?.id,
+  'p-200',
+  'Arabic first-letter search ("م") must match "محمد الطرابلسي" immediately'
+);
+
+const oliveModalSrc = fs.readFileSync(
+  path.resolve(process.cwd(), 'src/components/OlivesModule/OliveReceptionModal.tsx'),
+  'utf8'
+);
+assert.ok(
+  oliveModalSrc.includes('SearchablePartySelect') &&
+    oliveModalSrc.includes('useBackdropClose') &&
+    oliveModalSrc.includes('{...backdropProps}'),
+  'OliveReceptionModal must use SearchablePartySelect and backdrop click-to-close'
+);
+
+for (const modalRelPath of [
+  'src/components/Documents/PrintDocument.tsx',
+  'src/components/ReceiptModal.tsx',
+  'src/components/OlivesModule/EditOliveReceptionModal.tsx',
+  'src/components/OlivesModule/ReceptionPaymentModal.tsx',
+  'src/components/BonVenteModule/SaleVoucherModal.tsx',
+  'src/components/BonVenteModule/SalesVoucherPaymentModal.tsx',
+  'src/components/GrignonsModule/GrignonSaleModal.tsx',
+  'src/components/PurchasesModule/PurchaseModal.tsx',
+  'src/components/PurchasesModule/PurchasePaymentModal.tsx',
+]) {
+  const modalSrc = fs.readFileSync(path.resolve(process.cwd(), modalRelPath), 'utf8');
+  assert.ok(
+    modalSrc.includes('useBackdropClose') && modalSrc.includes('{...backdropProps}'),
+    `${modalRelPath} must enable backdrop click-to-close`
+  );
+}
+
+// 8. Mobile modal viewport portal & containing-block protection (Gestion de Stock + all modules)
+const stockShellSrc = fs.readFileSync(
+  path.resolve(process.cwd(), 'src/components/GestionDeStockModule/GestionDeStockOriginal.tsx'),
+  'utf8'
+);
+assert.ok(
+  stockShellSrc.includes('erp-page-panel') && !stockShellSrc.includes('flex-col erp-glass-surface'),
+  'GestionDeStockOriginal must use erp-page-panel (no backdrop-filter) so mobile fixed sheets are not pushed off-screen'
+);
+
+const indexCssSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/index.css'), 'utf8');
+const pagePanelMatch = indexCssSrc.match(/\.erp-page-panel\s*\{[^}]*\}/);
+assert.ok(
+  pagePanelMatch && !/backdrop-filter/.test(pagePanelMatch[0]),
+  '.erp-page-panel must never apply backdrop-filter'
+);
+
+for (const portalModalPath of [
+  'src/components/MovementEntryModal.tsx',
+  'src/components/MovementExitModal.tsx',
+  'src/components/MovementTransferModal.tsx',
+  'src/components/CuvesModule/PropertyTransferModal.tsx',
+  'src/components/CuvesManager.tsx',
+  'src/components/ClientsManager.tsx',
+  'src/components/HistoryAudit.tsx',
+  'src/components/OlivesModule/OliveReceptionModal.tsx',
+  'src/components/OlivesModule/EditOliveReceptionModal.tsx',
+  'src/components/OlivesModule/ReceptionPaymentModal.tsx',
+  'src/components/OlivesModule/OliveReceptionsList.tsx',
+  'src/components/ProductionModule/ProductionEntryModal.tsx',
+  'src/components/ProductionModule/MalaxageModal.tsx',
+  'src/components/BonVenteModule/SaleVoucherModal.tsx',
+  'src/components/BonVenteModule/SalesVoucherPaymentModal.tsx',
+  'src/components/BonVenteModule/SalesVouchersList.tsx',
+  'src/components/GrignonsModule/GrignonSaleModal.tsx',
+  'src/components/PurchasesModule/PurchaseModal.tsx',
+  'src/components/PurchasesModule/PurchasePaymentModal.tsx',
+  'src/components/PurchasesModule/SupplierAccountStatement.tsx',
+  'src/components/ClientsModule/CustomerAccountStatement.tsx',
+  'src/components/BonVenteModule/SalesCustomerAccountStatement.tsx',
+  'src/components/CustomerHistoryModule/CustomerProductionLedger.tsx',
+  'src/components/ClientsModule/ClientsList.tsx',
+  'src/components/PersonnelModule/EmployeeModal.tsx',
+  'src/components/PersonnelModule/AdvanceModal.tsx',
+  'src/components/PersonnelModule/PayrollSettlementModal.tsx',
+  'src/components/FinancesModule/FinancesManager.tsx',
+  'src/components/SettingsModule/UsersPermissionsManager.tsx',
+  'src/components/mobile/MobileErpShell.tsx',
+  'src/components/MobileNavigation.tsx',
+]) {
+  const src = fs.readFileSync(path.resolve(process.cwd(), portalModalPath), 'utf8');
+  assert.ok(
+    src.includes('<ModalPortal>') && src.includes('</ModalPortal>'),
+    `${portalModalPath} must render fixed overlays via <ModalPortal> into document.body`
+  );
+}
+
+console.log('✅ Tous les tests Malaxeurs, recherche client, fermeture clic extérieur, portail mobile & suppression bons sont VALIDÉS.');

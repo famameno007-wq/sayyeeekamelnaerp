@@ -4,6 +4,8 @@ import { Employee } from '../../types/production';
 
 import { Language, isRtlLang, tr } from '../../lib/i18n';
 import { getLocalTodayIsoDate } from '../../lib/dateUtils';
+import { useBackdropClose } from '../../lib/useBackdropClose';
+import { ModalPortal } from '../Common/ModalPortal';
 
 export interface EmployeeFormPayload {
   full_name: string;
@@ -43,6 +45,7 @@ export const EmployeeModal: React.FC<EmployeeModalProps> = ({
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const backdropProps = useBackdropClose(onClose, isSubmitting);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -92,8 +95,10 @@ export const EmployeeModal: React.FC<EmployeeModalProps> = ({
   };
 
   return (
+    <ModalPortal>
     <div
       dir={isRtl ? 'rtl' : 'ltr'}
+      {...backdropProps}
       className="fixed inset-0 z-[60] bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 erp-fade-enter"
     >
       <div className="erp-glass-surface rounded-t-3xl sm:rounded-3xl shadow-2xl max-w-md w-full max-h-[92dvh] flex flex-col overflow-hidden erp-sheet-enter">
@@ -265,5 +270,6 @@ export const EmployeeModal: React.FC<EmployeeModalProps> = ({
         </form>
       </div>
     </div>
+    </ModalPortal>
   );
 };

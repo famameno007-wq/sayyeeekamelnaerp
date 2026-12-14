@@ -43,6 +43,7 @@ import type {
   SupplierAccountStatementData,
   SalesCustomerAccountStatementData,
 } from '../../lib/statements';
+import { useBackdropClose } from '../../lib/useBackdropClose';
 
 export type PrintableDocType =
   | 'STOCK_IN'
@@ -83,6 +84,7 @@ export const PrintDocument: React.FC<PrintDocumentProps> = ({
   const [showPrinterTips, setShowPrinterTips] = useState<boolean>(false);
   const safeLogoUrl = sanitizeSafeUrl(settings.logo_url);
   const isRtl = isRtlLang(lang);
+  const backdropProps = useBackdropClose(onClose);
 
   const handlePrint = () => {
     window.print();
@@ -123,6 +125,7 @@ export const PrintDocument: React.FC<PrintDocumentProps> = ({
     <div
       id="print-portal-root"
       dir={isRtl ? 'rtl' : 'ltr'}
+      {...backdropProps}
       className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 erp-fade-enter"
     >
       <style>{`

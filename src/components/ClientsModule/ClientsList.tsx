@@ -17,6 +17,8 @@ import {
 } from 'lucide-react';
 import { Party, ClientStockSummary } from '../../types/stock';
 import { Language, tr, isRtlLang, formatNumberLocalized } from '../../lib/i18n';
+import { useBackdropClose } from '../../lib/useBackdropClose';
+import { ModalPortal } from '../Common/ModalPortal';
 
 interface ClientsListProps {
   clients: ClientStockSummary[];
@@ -58,6 +60,7 @@ export const ClientsList: React.FC<ClientsListProps> = ({
   const [notes, setNotes] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const modalBackdropProps = useBackdropClose(() => setIsModalOpen(false), isSubmitting);
 
   const filtered = clients.filter(
     (c) =>
@@ -516,7 +519,12 @@ export const ClientsList: React.FC<ClientsListProps> = ({
 
       {/* Create / Edit Client Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-[60] bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 erp-fade-enter" dir={isRtl ? 'rtl' : 'ltr'}>
+        <ModalPortal>
+        <div
+          {...modalBackdropProps}
+          className="fixed inset-0 z-[60] bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 erp-fade-enter"
+          dir={isRtl ? 'rtl' : 'ltr'}
+        >
           <div className="erp-glass-surface rounded-t-3xl sm:rounded-3xl shadow-2xl max-w-md w-full max-h-[92dvh] overflow-y-auto p-5 sm:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))] sm:pb-6 space-y-4 erp-sheet-enter">
             <div className="sm:hidden flex justify-center -mt-2 pb-1">
               <div className="w-10 h-1 rounded-full bg-violet-300/35" />
@@ -626,6 +634,7 @@ export const ClientsList: React.FC<ClientsListProps> = ({
             </form>
           </div>
         </div>
+        </ModalPortal>
       )}
     </div>
   );

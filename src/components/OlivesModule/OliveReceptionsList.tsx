@@ -33,6 +33,8 @@ import {
 import { ReceptionPaymentModal, ReceptionPaymentSubmitPayload } from './ReceptionPaymentModal';
 import { EditOliveReceptionModal } from './EditOliveReceptionModal';
 import { getLocalTodayIsoDate, normalizeIsoDate } from '../../lib/dateUtils';
+import { useBackdropClose } from '../../lib/useBackdropClose';
+import { ModalPortal } from '../Common/ModalPortal';
 
 interface OliveReceptionsListProps {
   receptions: OliveReception[];
@@ -109,6 +111,10 @@ export const OliveReceptionsList: React.FC<OliveReceptionsListProps> = ({
   const [deletingReception, setDeletingReception] = useState<OliveReception | null>(null);
   const [isDeleting, setIsDeleting] = useState<boolean>(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const deleteBackdropProps = useBackdropClose(() => {
+    setDeleteError(null);
+    setDeletingReception(null);
+  }, isDeleting);
 
   const handleConfirmDelete = async () => {
     if (!deletingReception || !onDeleteReception || isDeleting) return;
@@ -977,8 +983,10 @@ export const OliveReceptionsList: React.FC<OliveReceptionsListProps> = ({
       )}
 
       {deletingReception && (
+        <ModalPortal>
         <div
           dir={isRtl ? 'rtl' : 'ltr'}
+          {...deleteBackdropProps}
           className="fixed inset-0 z-[70] bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 erp-fade-enter"
         >
           <div className="erp-glass-surface rounded-t-3xl sm:rounded-3xl max-w-md w-full overflow-hidden flex flex-col erp-sheet-enter border border-rose-400/30">
@@ -1076,6 +1084,7 @@ export const OliveReceptionsList: React.FC<OliveReceptionsListProps> = ({
             </div>
           </div>
         </div>
+        </ModalPortal>
       )}
     </div>
   );

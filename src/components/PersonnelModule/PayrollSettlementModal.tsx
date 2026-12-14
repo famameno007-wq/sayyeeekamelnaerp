@@ -4,6 +4,8 @@ import { Employee, SalaryAdvance, SalaryPayment } from '../../types/production';
 
 import { Language, formatNumberLocalized, isRtlLang, tr } from '../../lib/i18n';
 import { getLocalTodayIsoDate } from '../../lib/dateUtils';
+import { useBackdropClose } from '../../lib/useBackdropClose';
+import { ModalPortal } from '../Common/ModalPortal';
 
 interface PayrollSettlementModalProps {
   employee: Employee;
@@ -41,6 +43,7 @@ export const PayrollSettlementModal: React.FC<PayrollSettlementModalProps> = ({
   const [notes, setNotes] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const backdropProps = useBackdropClose(onClose, isSubmitting);
 
   const baseSalary = Number(employee.base_salary_tnd || 0);
   const totalAdvances = monthAdvances.reduce((sum, a) => sum + Number(a.amount_tnd || 0), 0);
@@ -90,8 +93,10 @@ export const PayrollSettlementModal: React.FC<PayrollSettlementModalProps> = ({
   };
 
   return (
+    <ModalPortal>
     <div
       dir={isRtl ? 'rtl' : 'ltr'}
+      {...backdropProps}
       className="fixed inset-0 z-[60] bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 erp-fade-enter"
     >
       <div className="erp-glass-surface rounded-t-3xl sm:rounded-3xl shadow-2xl max-w-md w-full max-h-[92dvh] flex flex-col overflow-hidden erp-sheet-enter">
@@ -257,5 +262,6 @@ export const PayrollSettlementModal: React.FC<PayrollSettlementModalProps> = ({
         </form>
       </div>
     </div>
+    </ModalPortal>
   );
 };

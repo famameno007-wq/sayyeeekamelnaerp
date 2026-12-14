@@ -4,6 +4,8 @@ import { PaymentStatus, PurchaseBatch } from '../../types/production';
 import { TankStockDetail } from '../../types/stock';
 import { Language, tr, isRtlLang, formatNumberLocalized } from '../../lib/i18n';
 import { getLocalTodayIsoDate } from '../../lib/dateUtils';
+import { useBackdropClose } from '../../lib/useBackdropClose';
+import { ModalPortal } from '../Common/ModalPortal';
 
 export type PurchaseCreateInput = Omit<
   PurchaseBatch,
@@ -49,6 +51,7 @@ export const PurchaseModal: React.FC<PurchaseModalProps> = ({
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const backdropProps = useBackdropClose(onClose, isSubmitting);
 
   const numQty = typeof quantity === 'number' ? quantity : 0;
   const numPrice = typeof unitPrice === 'number' ? unitPrice : 0;
@@ -142,8 +145,10 @@ export const PurchaseModal: React.FC<PurchaseModalProps> = ({
   };
 
   return (
+    <ModalPortal>
     <div
       dir={isRtl ? 'rtl' : 'ltr'}
+      {...backdropProps}
       className="fixed inset-0 z-[60] bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 erp-fade-enter"
     >
       <div className="erp-glass-surface rounded-t-3xl sm:rounded-3xl max-w-xl w-full overflow-hidden flex flex-col max-h-[92dvh] erp-sheet-enter">
@@ -454,5 +459,6 @@ export const PurchaseModal: React.FC<PurchaseModalProps> = ({
         </form>
       </div>
     </div>
+    </ModalPortal>
   );
 };

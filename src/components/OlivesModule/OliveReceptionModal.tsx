@@ -14,6 +14,9 @@ import {
 import { Party } from '../../types/stock';
 import { translations, Language, tr, isRtlLang, formatNumberLocalized } from '../../lib/i18n';
 import { getLocalTodayIsoDate } from '../../lib/dateUtils';
+import { useBackdropClose } from '../../lib/useBackdropClose';
+import { ModalPortal } from '../Common/ModalPortal';
+import { SearchablePartySelect } from './SearchablePartySelect';
 
 export interface OliveReceptionCreateInput {
   date: string;
@@ -73,6 +76,7 @@ export const OliveReceptionModal: React.FC<OliveReceptionModalProps> = ({
   const totalMillingFeeTnd = Math.round(netWeight * Number(millingFeePerKg) * 1000) / 1000;
 
   const isRtl = isRtlLang(lang);
+  const backdropProps = useBackdropClose(onClose, isSubmitting || isCreatingParty);
 
   const handleCreateProducerNow = async () => {
     setErrorMsg(null);
@@ -147,7 +151,12 @@ export const OliveReceptionModal: React.FC<OliveReceptionModalProps> = ({
   };
 
   return (
-    <div dir={isRtl ? 'rtl' : 'ltr'} className="fixed inset-0 z-[60] bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 erp-fade-enter">
+    <ModalPortal>
+    <div
+      dir={isRtl ? 'rtl' : 'ltr'}
+      {...backdropProps}
+      className="fixed inset-0 z-[60] bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 erp-fade-enter"
+    >
       <div className="erp-glass-surface rounded-t-3xl sm:rounded-3xl max-w-xl w-full overflow-hidden flex flex-col max-h-[92dvh] erp-sheet-enter">
         {/* Mobile sheet drag handle */}
         <div className="sm:hidden flex justify-center pt-2.5 pb-1 bg-[#1c1730]/95 shrink-0">
@@ -227,22 +236,25 @@ export const OliveReceptionModal: React.FC<OliveReceptionModalProps> = ({
               </button>
             </div>
 
-            <select
+            <SearchablePartySelect
+              parties={activeParties}
               value={selectedPartyId}
-              onChange={(e) => setSelectedPartyId(e.target.value)}
-              required
-              className="w-full p-2.5 bg-[#120f1e]/90 border border-violet-300/20 rounded-xl text-xs font-semibold text-white focus:outline-none focus:border-violet-400"
-            >
-              {activeParties.length === 0 ? (
-                <option value="">{tr(lang, '-- Aucun producteur enregistré --', '-- لا يوجد فلاحون مسجلون --')}</option>
-              ) : (
-                activeParties.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name} ({p.code}){p.phone ? ` · ${p.phone}` : ''}
-                  </option>
-                ))
-              )}
-            </select>
+              onChange={(partyId) => {
+                setErrorMsg(null);
+                setSelectedPartyId(partyId);
+              }}
+              lang={lang}
+              disabled={isSubmitting || isCreatingParty}
+              onQuickAddProducer={
+                onCreateParty
+                  ? (suggestedName) => {
+                      setErrorMsg(null);
+                      setNewPartyName(suggestedName);
+                      setShowAddProducerForm(true);
+                    }
+                  : undefined
+              }
+            />
 
             {showAddProducerForm && (
               <div className="p-3.5 bg-emerald-500/10 rounded-2xl border border-emerald-400/25 space-y-3">
@@ -516,5 +528,6 @@ export const OliveReceptionModal: React.FC<OliveReceptionModalProps> = ({
         </form>
       </div>
     </div>
+    </ModalPortal>
   );
 };

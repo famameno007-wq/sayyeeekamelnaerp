@@ -10,6 +10,8 @@ import {
 } from '../../lib/i18n';
 import { calculateGrignonTotalTnd, normalizeOptionalPlate } from '../../lib/grignonPricing';
 import { getLocalTodayIsoDate } from '../../lib/dateUtils';
+import { useBackdropClose } from '../../lib/useBackdropClose';
+import { ModalPortal } from '../Common/ModalPortal';
 
 export type GrignonSaleCreateInput = Omit<
   GrignonSale,
@@ -51,6 +53,7 @@ export const GrignonSaleModal: React.FC<GrignonSaleModalProps> = ({
 
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const backdropProps = useBackdropClose(onClose, isSubmitting);
 
   // Calculations strictly in KG & TND/KG
   const netWeightKg = Math.max(0, Number(grossWeight) - Number(tareWeight));
@@ -127,8 +130,10 @@ export const GrignonSaleModal: React.FC<GrignonSaleModalProps> = ({
   };
 
   return (
+    <ModalPortal>
     <div
       dir={isRtl ? 'rtl' : 'ltr'}
+      {...backdropProps}
       className="fixed inset-0 z-[60] bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 erp-fade-enter"
     >
       <div className="erp-glass-surface rounded-t-3xl sm:rounded-3xl max-w-xl w-full overflow-hidden flex flex-col max-h-[92dvh] erp-sheet-enter">
@@ -401,5 +406,6 @@ export const GrignonSaleModal: React.FC<GrignonSaleModalProps> = ({
         </form>
       </div>
     </div>
+    </ModalPortal>
   );
 };

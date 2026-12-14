@@ -10,6 +10,8 @@ import {
   normalizeMalaxeurNumbers,
   parseMalaxeurNumbersFromBatch,
 } from '../../lib/triturationWorkflow';
+import { useBackdropClose } from '../../lib/useBackdropClose';
+import { ModalPortal } from '../Common/ModalPortal';
 
 export type ProductionBatchCreateInput = Omit<
   ProductionBatch,
@@ -77,6 +79,7 @@ export const ProductionEntryModal: React.FC<ProductionEntryModalProps> = ({
   const [notes, setNotes] = useState<string>(existingBatch?.notes || '');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const backdropProps = useBackdropClose(onClose, isSubmitting);
 
   const olivesNetKg = Number(existingBatch?.olives_net_kg ?? reception?.net_weight_kg ?? 0);
   const partyName = existingBatch?.party_name ?? reception?.party_name ?? '';
@@ -178,7 +181,12 @@ export const ProductionEntryModal: React.FC<ProductionEntryModalProps> = ({
   };
 
   return (
-    <div dir={isRtl ? 'rtl' : 'ltr'} className="fixed inset-0 z-[60] bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 erp-fade-enter">
+    <ModalPortal>
+    <div
+      dir={isRtl ? 'rtl' : 'ltr'}
+      {...backdropProps}
+      className="fixed inset-0 z-[60] bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 erp-fade-enter"
+    >
       <div className="erp-glass-surface rounded-t-3xl sm:rounded-3xl max-w-xl w-full overflow-hidden flex flex-col max-h-[92dvh] erp-sheet-enter">
         <div className="sm:hidden flex justify-center pt-2.5 pb-1 bg-[#1c1730]/95 shrink-0">
           <span className="w-10 h-1 rounded-full bg-white/25" />
@@ -352,5 +360,6 @@ export const ProductionEntryModal: React.FC<ProductionEntryModalProps> = ({
         </form>
       </div>
     </div>
+    </ModalPortal>
   );
 };

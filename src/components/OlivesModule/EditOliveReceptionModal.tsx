@@ -4,6 +4,9 @@ import { Party } from '../../types/stock';
 import { OliveReception, ReceiptModificationHistory } from '../../types/production';
 import { fetchModificationHistory } from '../../lib/supabase';
 import { Language, tr, isRtlLang, formatDateTimeLocalized, formatNumberLocalized } from '../../lib/i18n';
+import { useBackdropClose } from '../../lib/useBackdropClose';
+import { ModalPortal } from '../Common/ModalPortal';
+import { SearchablePartySelect } from './SearchablePartySelect';
 
 interface EditOliveReceptionModalProps {
   reception: OliveReception;
@@ -56,6 +59,7 @@ export const EditOliveReceptionModal: React.FC<EditOliveReceptionModalProps> = (
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [history, setHistory] = useState<ReceiptModificationHistory[]>([]);
   const [loadingHistory, setLoadingHistory] = useState<boolean>(false);
+  const backdropProps = useBackdropClose(onClose, isSaving);
 
   useEffect(() => {
     setLoadingHistory(true);
@@ -128,7 +132,12 @@ export const EditOliveReceptionModal: React.FC<EditOliveReceptionModalProps> = (
   };
 
   return (
-    <div dir={isRtl ? 'rtl' : 'ltr'} className="fixed inset-0 z-[60] bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 erp-fade-enter">
+    <ModalPortal>
+    <div
+      dir={isRtl ? 'rtl' : 'ltr'}
+      {...backdropProps}
+      className="fixed inset-0 z-[60] bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 erp-fade-enter"
+    >
       <div className="erp-glass-surface rounded-t-3xl sm:rounded-3xl max-w-2xl w-full overflow-hidden flex flex-col max-h-[92dvh] erp-sheet-enter">
         {/* Mobile sheet drag handle */}
         <div className="sm:hidden flex justify-center pt-2.5 pb-1 bg-[#1c1730]/95 shrink-0">
@@ -218,17 +227,13 @@ export const EditOliveReceptionModal: React.FC<EditOliveReceptionModalProps> = (
                   <label className="block font-bold text-violet-200/85 mb-1">
                     {tr(lang, 'Producteur / Déposant *', 'الفلاح / الحريف *')}
                   </label>
-                  <select
+                  <SearchablePartySelect
+                    parties={activeParties}
                     value={partyId}
-                    onChange={(e) => setPartyId(e.target.value)}
-                    className="w-full p-2 bg-[#120f1e]/90 border border-violet-300/20 rounded-xl font-semibold text-white"
-                  >
-                    {activeParties.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name} ({p.code})
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setPartyId}
+                    lang={lang}
+                    disabled={isSaving}
+                  />
                 </div>
               </div>
 
@@ -430,6 +435,7 @@ export const EditOliveReceptionModal: React.FC<EditOliveReceptionModalProps> = (
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 };
 

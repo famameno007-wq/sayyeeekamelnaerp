@@ -25,6 +25,7 @@ import {
 import { UserSession, AppSettings } from '../types';
 import { Language, tr, isRtlLang } from '../lib/i18n';
 import { sanitizeSafeUrl } from '../lib/sanitize';
+import { ModalPortal } from './Common/ModalPortal';
 
 interface MobileNavigationProps {
   activeTab: string;
@@ -175,6 +176,7 @@ export const MobileNavigation: React.FC<MobileNavigationProps> = ({
 
       {/* 2. Tiroir Latéral Plein Écran / Slide-out Mobile Drawer */}
       {isDrawerOpen && (
+        <ModalPortal>
         <div className="fixed inset-0 z-[60] md:hidden flex justify-end">
           
           {/* Backdrop sombre flouté */}
@@ -344,6 +346,7 @@ export const MobileNavigation: React.FC<MobileNavigationProps> = ({
 
           </div>
         </div>
+        </ModalPortal>
       )}
     </>
   );

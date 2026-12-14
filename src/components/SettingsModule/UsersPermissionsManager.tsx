@@ -16,6 +16,8 @@ import {
 import { UserProfile } from '../../types/stock';
 import { getCurrentAccessToken } from '../../lib/supabase';
 import { Language, tr, isRtlLang } from '../../lib/i18n';
+import { useBackdropClose } from '../../lib/useBackdropClose';
+import { ModalPortal } from '../Common/ModalPortal';
 import {
   MODULE_PERMISSION_DESCRIPTORS,
   DEFAULT_OPERATOR_PERMISSIONS,
@@ -163,6 +165,10 @@ export const UsersPermissionsManager: React.FC<UsersPermissionsManagerProps> = (
   const [userToDelete, setUserToDelete] = useState<UserProfile | null>(null);
   const [deletingUser, setDeletingUser] = useState(false);
   const [deleteError, setDeleteError] = useState('');
+
+  const createBackdropProps = useBackdropClose(() => setShowCreateModal(false), creating);
+  const editBackdropProps = useBackdropClose(() => setEditingUser(null), savingEdit);
+  const deleteBackdropProps = useBackdropClose(() => setUserToDelete(null), deletingUser);
 
   const loadUsers = useCallback(async () => {
     setLoading(true);
@@ -775,7 +781,8 @@ export const UsersPermissionsManager: React.FC<UsersPermissionsManagerProps> = (
 
       {/* Modal Création Utilisateur */}
       {showCreateModal && (
-        <div className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 erp-fade-enter">
+        <ModalPortal>
+        <div {...createBackdropProps} dir={isRtl ? 'rtl' : 'ltr'} className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 erp-fade-enter">
           <div className="erp-glass-surface rounded-t-3xl sm:rounded-3xl max-w-2xl w-full shadow-2xl max-h-[92dvh] flex flex-col overflow-hidden erp-sheet-enter">
             <div className="px-4 sm:px-6 pt-3 pb-3 border-b border-violet-300/12 shrink-0">
               <div className="sm:hidden flex justify-center pb-2 -mt-1">
@@ -940,11 +947,13 @@ export const UsersPermissionsManager: React.FC<UsersPermissionsManagerProps> = (
             </form>
           </div>
         </div>
+        </ModalPortal>
       )}
 
       {/* Modal Modification Utilisateur & Permissions */}
       {editingUser && (
-        <div className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 erp-fade-enter">
+        <ModalPortal>
+        <div {...editBackdropProps} dir={isRtl ? 'rtl' : 'ltr'} className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 erp-fade-enter">
           <div className="erp-glass-surface rounded-t-3xl sm:rounded-3xl max-w-2xl w-full shadow-2xl max-h-[92dvh] flex flex-col overflow-hidden erp-sheet-enter">
             <div className="px-4 sm:px-6 pt-3 pb-3 border-b border-violet-300/12 shrink-0">
               <div className="sm:hidden flex justify-center pb-2 -mt-1">
@@ -1107,11 +1116,13 @@ export const UsersPermissionsManager: React.FC<UsersPermissionsManagerProps> = (
             </form>
           </div>
         </div>
+        </ModalPortal>
       )}
 
       {/* Modal Confirmation Suppression Utilisateur */}
       {userToDelete && (
-        <div className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 erp-fade-enter">
+        <ModalPortal>
+        <div {...deleteBackdropProps} dir={isRtl ? 'rtl' : 'ltr'} className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 erp-fade-enter">
           <div className="erp-glass-surface rounded-t-3xl sm:rounded-3xl max-w-md w-full shadow-2xl max-h-[92dvh] flex flex-col overflow-hidden erp-sheet-enter">
             <div className="px-4 sm:px-6 pt-3 pb-3 border-b border-violet-300/12 shrink-0">
               <div className="sm:hidden flex justify-center pb-2 -mt-1">
@@ -1192,6 +1203,7 @@ export const UsersPermissionsManager: React.FC<UsersPermissionsManagerProps> = (
             </div>
           </div>
         </div>
+        </ModalPortal>
       )}
     </div>
   );

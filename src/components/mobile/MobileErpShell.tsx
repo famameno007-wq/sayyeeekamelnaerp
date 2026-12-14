@@ -16,6 +16,7 @@ import { sanitizeSafeUrl } from '../../lib/sanitize';
 import { ActiveModule, getOrderedSidebarItems } from '../Sidebar';
 import { PWAInstallButton } from '../PWAInstallButton';
 import { OliverpaSocialLinks } from '../OliverpaSocialLinks';
+import { ModalPortal } from '../Common/ModalPortal';
 
 interface MobileErpShellProps {
   activeModule: ActiveModule;
@@ -291,6 +292,7 @@ export const MobileErpShell: React.FC<MobileErpShellProps> = ({
 
       {/* 3. Animated Bottom-Sheet Module Hub & Account Drawer (< md) */}
       {isLauncherOpen && (
+        <ModalPortal>
         <div className="no-print fixed inset-0 z-[60] md:hidden flex items-end justify-center">
           <div
             onClick={() => onSetLauncherOpen(false)}
@@ -466,6 +468,7 @@ export const MobileErpShell: React.FC<MobileErpShellProps> = ({
             </div>
           </div>
         </div>
+        </ModalPortal>
       )}
     </>
   );

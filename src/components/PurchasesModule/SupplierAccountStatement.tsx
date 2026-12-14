@@ -44,6 +44,8 @@ import {
   shareViaWhatsApp,
 } from '../../services/receiptShare';
 import { PdfStatementHeader, PdfStatementFooter } from '../Documents/PdfStatementChrome';
+import { useBackdropClose } from '../../lib/useBackdropClose';
+import { ModalPortal } from '../Common/ModalPortal';
 
 interface SupplierAccountStatementProps {
   purchases: PurchaseBatch[];
@@ -103,6 +105,7 @@ export const SupplierAccountStatement: React.FC<SupplierAccountStatementProps> =
 
   const [supplierSearch, setSupplierSearch] = useState('');
   const [startDate, setStartDate] = useState('');
+  const backdropProps = useBackdropClose(onClose);
   const [endDate, setEndDate] = useState('');
   const [expandedPurchaseIds, setExpandedPurchaseIds] = useState<Record<string, boolean>>({});
   const [showPreviousPurchases, setShowPreviousPurchases] = useState(false);
@@ -252,9 +255,11 @@ export const SupplierAccountStatement: React.FC<SupplierAccountStatementProps> =
       : tr(lang, 'Historique complet (Toutes dates)', 'كامل السجل (كل التواريخ)');
 
   return (
+    <ModalPortal>
     <div
       dir={isRtl ? 'rtl' : 'ltr'}
       lang={lang}
+      {...backdropProps}
       className="fixed inset-0 z-[60] bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-3 lg:p-4 erp-fade-enter"
     >
       <div className="erp-glass-surface rounded-t-3xl sm:rounded-3xl w-full max-w-7xl h-[94dvh] sm:h-auto sm:max-h-[94dvh] flex flex-col overflow-hidden erp-sheet-enter">
@@ -1409,5 +1414,6 @@ export const SupplierAccountStatement: React.FC<SupplierAccountStatementProps> =
         </div>
       )}
     </div>
+    </ModalPortal>
   );
 };

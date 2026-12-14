@@ -12,6 +12,8 @@ import {
 import { Party, TankStockDetail } from '../../types/stock';
 import { ProductionBatch } from '../../types/production';
 import { Language, tr, isRtlLang, formatDateLocalized, formatNumberLocalized } from '../../lib/i18n';
+import { useBackdropClose } from '../../lib/useBackdropClose';
+import { ModalPortal } from '../Common/ModalPortal';
 
 interface CustomerProductionLedgerProps {
   parties: Party[];
@@ -48,6 +50,7 @@ export const CustomerProductionLedger: React.FC<CustomerProductionLedgerProps> =
   const [chosenTankId, setChosenTankId] = useState<string>('');
   const [isDepositing, setIsDepositing] = useState<boolean>(false);
   const [depositError, setDepositError] = useState<string | null>(null);
+  const depositBackdropProps = useBackdropClose(() => setDepositModalBatch(null), isDepositing);
 
   const activeTanks = tanks.filter((item) => item.tank.is_active && !item.tank.is_deleted);
 
@@ -524,7 +527,12 @@ export const CustomerProductionLedger: React.FC<CustomerProductionLedgerProps> =
 
       {/* Modal for transferring confirmed customer oil into storage tanks explicitly */}
       {depositModalBatch && (
-        <div dir={isRtl ? 'rtl' : 'ltr'} className="fixed inset-0 z-[60] bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 erp-fade-enter">
+        <ModalPortal>
+        <div
+          dir={isRtl ? 'rtl' : 'ltr'}
+          {...depositBackdropProps}
+          className="fixed inset-0 z-[60] bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 erp-fade-enter"
+        >
           <div className="erp-glass-surface rounded-t-3xl sm:rounded-3xl shadow-2xl max-w-md w-full max-h-[92dvh] overflow-y-auto p-5 sm:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))] sm:pb-6 space-y-4 erp-sheet-enter">
             <div className="sm:hidden flex justify-center -mt-2 pb-1">
               <div className="w-10 h-1 rounded-full bg-violet-300/35" />
@@ -630,6 +638,7 @@ export const CustomerProductionLedger: React.FC<CustomerProductionLedgerProps> =
             </div>
           </div>
         </div>
+        </ModalPortal>
       )}
     </div>
   );

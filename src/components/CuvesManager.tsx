@@ -33,6 +33,8 @@ import {
   getNumberLocaleForLang,
   formatMovementTypeLabel,
 } from '../lib/i18n';
+import { useBackdropClose } from '../lib/useBackdropClose';
+import { ModalPortal } from './Common/ModalPortal';
 
 interface CuvesManagerProps {
   cuvesDetails: CuveDetails[];
@@ -94,6 +96,11 @@ export const CuvesManager: React.FC<CuvesManagerProps> = ({
   const [editNom, setEditNom] = useState('');
   const [editCapacite, setEditCapacite] = useState<number>(5000);
   const [editNotes, setEditNotes] = useState('');
+
+  const addModalBackdrop = useBackdropClose(() => setShowAddModal(false), isSaving);
+  const editModalBackdrop = useBackdropClose(() => setEditingCuve(null), isSaving);
+  const deleteModalBackdrop = useBackdropClose(() => setCuveToDelete(null), isDeleting);
+  const historyModalBackdrop = useBackdropClose(() => setSelectedCuveForHistory(null));
 
   const filteredCuves = cuvesDetails.filter(c => 
     c.numero.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -664,7 +671,8 @@ export const CuvesManager: React.FC<CuvesManagerProps> = ({
 
       {/* Modal Ajout Nouvelle Cuve */}
       {showAddModal && (
-        <div className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 erp-fade-enter" dir={isAr ? 'rtl' : 'ltr'}>
+        <ModalPortal>
+        <div {...addModalBackdrop} className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 erp-fade-enter" dir={isAr ? 'rtl' : 'ltr'}>
           <div className="erp-glass-surface rounded-t-3xl sm:rounded-3xl max-w-md w-full p-5 sm:p-6 max-h-[92dvh] overflow-y-auto erp-sheet-enter pb-[max(1.25rem,env(safe-area-inset-bottom,0px))] sm:pb-6">
             <div className="sm:hidden flex justify-center pb-2 -mt-1">
               <span className="w-10 h-1 rounded-full bg-white/25" />
@@ -768,11 +776,13 @@ export const CuvesManager: React.FC<CuvesManagerProps> = ({
             </form>
           </div>
         </div>
+        </ModalPortal>
       )}
 
       {/* Modal Édition Cuve */}
       {editingCuve && (
-        <div className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 erp-fade-enter" dir={isAr ? 'rtl' : 'ltr'}>
+        <ModalPortal>
+        <div {...editModalBackdrop} className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 erp-fade-enter" dir={isAr ? 'rtl' : 'ltr'}>
           <div className="erp-glass-surface rounded-t-3xl sm:rounded-3xl max-w-md w-full p-5 sm:p-6 max-h-[92dvh] overflow-y-auto erp-sheet-enter pb-[max(1.25rem,env(safe-area-inset-bottom,0px))] sm:pb-6">
             <div className="sm:hidden flex justify-center pb-2 -mt-1">
               <span className="w-10 h-1 rounded-full bg-white/25" />
@@ -859,6 +869,7 @@ export const CuvesManager: React.FC<CuvesManagerProps> = ({
             </form>
           </div>
         </div>
+        </ModalPortal>
       )}
 
       {/* Modal Confirmation de Suppression de Cuve avec règles de sécurité strictes */}
@@ -884,7 +895,8 @@ export const CuvesManager: React.FC<CuvesManagerProps> = ({
         };
 
         return (
-          <div className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 erp-fade-enter" dir={isAr ? 'rtl' : 'ltr'}>
+          <ModalPortal>
+          <div {...deleteModalBackdrop} className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 erp-fade-enter" dir={isAr ? 'rtl' : 'ltr'}>
             <div className="erp-glass-surface rounded-t-3xl sm:rounded-3xl max-w-md w-full p-5 sm:p-6 max-h-[92dvh] overflow-y-auto erp-sheet-enter pb-[max(1.25rem,env(safe-area-inset-bottom,0px))] sm:pb-6">
               <div className="sm:hidden flex justify-center pb-2 -mt-1">
                 <span className="w-10 h-1 rounded-full bg-white/25" />
@@ -1075,6 +1087,7 @@ export const CuvesManager: React.FC<CuvesManagerProps> = ({
               )}
             </div>
           </div>
+          </ModalPortal>
         );
       })()}
 
@@ -1116,7 +1129,8 @@ export const CuvesManager: React.FC<CuvesManagerProps> = ({
         const soldeActuel = Math.max(0, Math.round((totalEntrees - totalSorties) * 100) / 100);
 
         return (
-          <div className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 erp-fade-enter" dir={isAr ? 'rtl' : 'ltr'}>
+          <ModalPortal>
+          <div {...historyModalBackdrop} className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 erp-fade-enter" dir={isAr ? 'rtl' : 'ltr'}>
             <div className="erp-glass-surface rounded-t-3xl sm:rounded-3xl max-w-4xl w-full p-4 sm:p-6 max-h-[92dvh] flex flex-col erp-sheet-enter pb-[max(1.25rem,env(safe-area-inset-bottom,0px))] sm:pb-6">
               <div className="sm:hidden flex justify-center pb-2 -mt-1">
                 <span className="w-10 h-1 rounded-full bg-white/25" />
@@ -1205,7 +1219,7 @@ export const CuvesManager: React.FC<CuvesManagerProps> = ({
               </div>
 
               {/* Tableau chronologique des mouvements */}
-              <div className="flex-1 overflow-y-auto border border-violet-300/12 rounded-2xl bg-[#151126]/60">
+              <div className="flex-1 min-h-0 overflow-y-auto border border-violet-300/12 rounded-2xl bg-[#151126]/60">
                 {pileMouvements.length === 0 ? (
                   <div className="py-12 text-center text-violet-300/60 italic">
                     <History className="w-8 h-8 mx-auto text-violet-300/40 mb-2" />
@@ -1363,6 +1377,7 @@ export const CuvesManager: React.FC<CuvesManagerProps> = ({
 
             </div>
           </div>
+          </ModalPortal>
         );
       })()}
 

@@ -24,6 +24,8 @@ import {
   getMultiMalaxeurConflictMessage,
   normalizeMalaxeurNumbers,
 } from '../../lib/triturationWorkflow';
+import { useBackdropClose } from '../../lib/useBackdropClose';
+import { ModalPortal } from '../Common/ModalPortal';
 
 interface MalaxageModalProps {
   reception: OliveReception;
@@ -62,6 +64,7 @@ export const MalaxageModal: React.FC<MalaxageModalProps> = ({
     conflicts: MalaxeurConflictDetail[];
   } | null>(null);
   const submitLockRef = useRef<boolean>(false);
+  const backdropProps = useBackdropClose(onClose, isSubmitting);
 
   const malaxeurs = useMemo(
     () =>
@@ -248,8 +251,10 @@ export const MalaxageModal: React.FC<MalaxageModalProps> = ({
   );
 
   return (
+    <ModalPortal>
     <div
       dir={isRtl ? 'rtl' : 'ltr'}
+      {...backdropProps}
       className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 erp-fade-enter"
     >
       <div className="erp-glass-surface rounded-t-3xl sm:rounded-3xl max-w-xl w-full overflow-hidden flex flex-col max-h-[92dvh] erp-sheet-enter">
@@ -686,5 +691,6 @@ export const MalaxageModal: React.FC<MalaxageModalProps> = ({
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 };

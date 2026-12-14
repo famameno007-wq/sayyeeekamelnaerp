@@ -32,6 +32,8 @@ import {
   formatNumberLocalized,
   formatMovementTypeLabel,
 } from '../lib/i18n';
+import { useBackdropClose } from '../lib/useBackdropClose';
+import { ModalPortal } from './Common/ModalPortal';
 
 interface ClientsManagerProps {
   clients: Client[];
@@ -87,6 +89,10 @@ export const ClientsManager: React.FC<ClientsManagerProps> = ({
   const [telephone, setTelephone] = useState('');
   const [notes, setNotes] = useState('');
   const [formError, setFormError] = useState('');
+
+  const addModalBackdrop = useBackdropClose(() => setShowAddModal(false), isSaving);
+  const statementModalBackdrop = useBackdropClose(() => setSelectedClientForStatement(null));
+  const deleteModalBackdrop = useBackdropClose(() => setClientToDelete(null), isDeleting);
 
   const filteredBalances = clientBalances.filter(cb => 
     cb.client.nomComplet.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -326,7 +332,8 @@ export const ClientsManager: React.FC<ClientsManagerProps> = ({
 
       {/* Modal Ajout Client */}
       {showAddModal && (
-        <div className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 erp-fade-enter" dir={isAr ? 'rtl' : 'ltr'}>
+        <ModalPortal>
+        <div {...addModalBackdrop} className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 erp-fade-enter" dir={isAr ? 'rtl' : 'ltr'}>
           <div className="erp-glass-surface rounded-t-3xl sm:rounded-3xl max-w-md w-full p-5 sm:p-6 max-h-[92dvh] overflow-y-auto erp-sheet-enter pb-[max(1.25rem,env(safe-area-inset-bottom,0px))] sm:pb-6">
             <div className="sm:hidden flex justify-center pb-2 -mt-1">
               <span className="w-10 h-1 rounded-full bg-white/25" />
@@ -420,11 +427,13 @@ export const ClientsManager: React.FC<ClientsManagerProps> = ({
             </form>
           </div>
         </div>
+        </ModalPortal>
       )}
 
       {/* Modal Relevé de Compte Client */}
       {selectedClientForStatement && (
-        <div className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 erp-fade-enter" dir={isAr ? 'rtl' : 'ltr'}>
+        <ModalPortal>
+        <div {...statementModalBackdrop} className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 erp-fade-enter" dir={isAr ? 'rtl' : 'ltr'}>
           <div className="erp-glass-surface rounded-t-3xl sm:rounded-3xl max-w-3xl w-full p-4 sm:p-6 max-h-[92dvh] flex flex-col erp-sheet-enter pb-[max(1.25rem,env(safe-area-inset-bottom,0px))] sm:pb-6">
             <div className="sm:hidden flex justify-center pb-2 -mt-1">
               <span className="w-10 h-1 rounded-full bg-white/25" />
@@ -477,7 +486,7 @@ export const ClientsManager: React.FC<ClientsManagerProps> = ({
             </div>
 
             {/* Historique des mouvements de ce client */}
-            <div className="flex-1 overflow-y-auto my-2">
+            <div className="flex-1 min-h-0 overflow-y-auto my-2">
               <div className="text-xs font-bold text-violet-200/80 uppercase mb-2">
                 {tr(lang, 'Historique des Entrées, Sorties et Transferts :', 'سجل الإيداعات والسحوبات والتحويلات:')}
               </div>
@@ -658,6 +667,7 @@ export const ClientsManager: React.FC<ClientsManagerProps> = ({
 
           </div>
         </div>
+        </ModalPortal>
       )}
 
       {/* Modal Confirmation de Suppression de Client avec règles de sécurité strictes */}
@@ -683,7 +693,8 @@ export const ClientsManager: React.FC<ClientsManagerProps> = ({
         };
 
         return (
-          <div className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 erp-fade-enter" dir={isAr ? 'rtl' : 'ltr'}>
+          <ModalPortal>
+          <div {...deleteModalBackdrop} className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 erp-fade-enter" dir={isAr ? 'rtl' : 'ltr'}>
             <div className="erp-glass-surface rounded-t-3xl sm:rounded-3xl max-w-md w-full p-5 sm:p-6 max-h-[92dvh] overflow-y-auto erp-sheet-enter pb-[max(1.25rem,env(safe-area-inset-bottom,0px))] sm:pb-6">
               <div className="sm:hidden flex justify-center pb-2 -mt-1">
                 <span className="w-10 h-1 rounded-full bg-white/25" />
@@ -889,6 +900,7 @@ export const ClientsManager: React.FC<ClientsManagerProps> = ({
               )}
             </div>
           </div>
+          </ModalPortal>
         );
       })()}
 

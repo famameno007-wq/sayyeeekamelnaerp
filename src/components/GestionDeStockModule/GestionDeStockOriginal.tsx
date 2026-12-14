@@ -47,6 +47,7 @@ import { MovementTransferModal } from '../MovementTransferModal';
 import { PropertyTransferModal } from '../CuvesModule/PropertyTransferModal';
 import { ReceiptModal } from '../ReceiptModal';
 import { MobileNavigation } from '../MobileNavigation';
+import { ModalPortal } from '../Common/ModalPortal';
 
 interface GestionDeStockOriginalProps {
   currentProfile: UserProfile;
@@ -350,7 +351,7 @@ export function GestionDeStockOriginal({
   };
 
   return (
-    <div className="min-h-dvh-app md:min-h-screen flex flex-col erp-glass-surface text-violet-50 rounded-2xl md:rounded-3xl overflow-hidden">
+    <div className="min-h-dvh-app md:min-h-screen flex flex-col erp-page-panel text-violet-50 rounded-2xl md:rounded-3xl overflow-hidden">
       {/* Header Stock avec Logo Entreprise et Bouton Actualiser (Desktop/Tablet) */}
       <div className="hidden md:block">
         <Header
@@ -738,20 +739,22 @@ export function GestionDeStockOriginal({
 
       {/* Toast Synchronisation */}
       {refreshToast && (
-        <div
-          className={`fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))] md:bottom-6 right-4 md:right-6 z-[60] max-w-[calc(100vw-2rem)] px-4 py-3 rounded-2xl shadow-2xl border backdrop-blur-xl text-xs font-bold flex items-center gap-2.5 transition-all duration-300 ${
-            refreshToast.type === 'success'
-              ? 'bg-emerald-950/90 text-emerald-100 border-emerald-400/30'
-              : 'bg-[#1c1730]/95 text-violet-100 border-violet-300/20'
-          }`}
-        >
-          <CheckCircle
-            className={`w-4 h-4 shrink-0 ${
-              refreshToast.type === 'success' ? 'text-emerald-400' : 'text-sky-400'
+        <ModalPortal>
+          <div
+            className={`fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))] md:bottom-6 right-4 md:right-6 z-[55] max-w-[calc(100vw-2rem)] px-4 py-3 rounded-2xl shadow-2xl border backdrop-blur-xl text-xs font-bold flex items-center gap-2.5 transition-all duration-300 ${
+              refreshToast.type === 'success'
+                ? 'bg-emerald-950/90 text-emerald-100 border-emerald-400/30'
+                : 'bg-[#1c1730]/95 text-violet-100 border-violet-300/20'
             }`}
-          />
-          <span>{refreshToast.message}</span>
-        </div>
+          >
+            <CheckCircle
+              className={`w-4 h-4 shrink-0 ${
+                refreshToast.type === 'success' ? 'text-emerald-400' : 'text-sky-400'
+              }`}
+            />
+            <span>{refreshToast.message}</span>
+          </div>
+        </ModalPortal>
       )}
     </div>
   );

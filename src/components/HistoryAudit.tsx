@@ -33,6 +33,8 @@ import {
 } from '../lib/i18n';
 import { getLocalTodayIsoDate } from '../lib/dateUtils';
 import { formatAuditDetailsText } from '../lib/sanitize';
+import { useBackdropClose } from '../lib/useBackdropClose';
+import { ModalPortal } from './Common/ModalPortal';
 
 export interface ModifyStockReceptionPayload {
   operationId: string;
@@ -115,6 +117,10 @@ export const HistoryAudit: React.FC<HistoryAuditProps> = ({
   // Détail Modal
   const [mouvementDetail, setMouvementDetail] = useState<Movement | null>(null);
   const [detailHistory, setDetailHistory] = useState<ReceiptModificationHistory[]>([]);
+
+  const editBackdrop = useBackdropClose(() => setMouvementToEdit(null), isSavingEdit);
+  const cancelBackdrop = useBackdropClose(() => setMouvementToCancel(null), isCancelling);
+  const detailBackdrop = useBackdropClose(() => setMouvementDetail(null));
 
   useEffect(() => {
     if (!mouvementDetail || mouvementDetail.typeMouvement !== 'ENTREE') {
@@ -865,7 +871,8 @@ export const HistoryAudit: React.FC<HistoryAuditProps> = ({
 
       {/* Modal de Modification BON-REC + Historique des Modifications */}
       {mouvementToEdit && (
-        <div className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 erp-fade-enter">
+        <ModalPortal>
+        <div {...editBackdrop} dir={isAr ? 'rtl' : 'ltr'} className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 erp-fade-enter">
           <div className="erp-glass-surface rounded-t-3xl sm:rounded-3xl max-w-lg w-full p-4 sm:p-6 max-h-[92dvh] overflow-y-auto erp-sheet-enter pb-[max(1.25rem,env(safe-area-inset-bottom,0px))] sm:pb-6">
             <div className="sm:hidden flex justify-center pb-2 -mt-1">
               <span className="w-10 h-1 rounded-full bg-white/25" />
@@ -1061,11 +1068,13 @@ export const HistoryAudit: React.FC<HistoryAuditProps> = ({
             </div>
           </div>
         </div>
+        </ModalPortal>
       )}
 
       {/* Modal d'Annulation avec Contre-passation Auditée */}
       {mouvementToCancel && (
-        <div className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 erp-fade-enter">
+        <ModalPortal>
+        <div {...cancelBackdrop} dir={isAr ? 'rtl' : 'ltr'} className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 erp-fade-enter">
           <div className="erp-glass-surface rounded-t-3xl sm:rounded-3xl max-w-md w-full p-5 sm:p-6 max-h-[92dvh] overflow-y-auto erp-sheet-enter pb-[max(1.25rem,env(safe-area-inset-bottom,0px))] sm:pb-6">
             <div className="sm:hidden flex justify-center pb-2 -mt-1">
               <span className="w-10 h-1 rounded-full bg-white/25" />
@@ -1145,11 +1154,13 @@ export const HistoryAudit: React.FC<HistoryAuditProps> = ({
             </form>
           </div>
         </div>
+        </ModalPortal>
       )}
 
       {/* Modal Détail du Mouvement */}
       {mouvementDetail && (
-        <div className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 erp-fade-enter">
+        <ModalPortal>
+        <div {...detailBackdrop} dir={isAr ? 'rtl' : 'ltr'} className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 erp-fade-enter">
           <div className="erp-glass-surface rounded-t-3xl sm:rounded-3xl max-w-lg w-full p-5 sm:p-6 max-h-[92dvh] overflow-y-auto erp-sheet-enter pb-[max(1.25rem,env(safe-area-inset-bottom,0px))] sm:pb-6">
             <div className="sm:hidden flex justify-center pb-2 -mt-1">
               <span className="w-10 h-1 rounded-full bg-white/25" />
@@ -1258,6 +1269,7 @@ export const HistoryAudit: React.FC<HistoryAuditProps> = ({
             </div>
           </div>
         </div>
+        </ModalPortal>
       )}
     </div>
   );

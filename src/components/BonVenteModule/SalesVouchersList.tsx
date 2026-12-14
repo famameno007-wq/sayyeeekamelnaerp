@@ -31,6 +31,8 @@ import {
   Ban,
   Layers,
 } from 'lucide-react';
+import { useBackdropClose } from '../../lib/useBackdropClose';
+import { ModalPortal } from '../Common/ModalPortal';
 
 interface SalesVouchersListProps {
   vouchers: SalesVoucher[];
@@ -83,6 +85,8 @@ export const SalesVouchersList: React.FC<SalesVouchersListProps> = ({
   const [cancelReason, setCancelReason] = useState('');
   const [cancellingId, setCancellingId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const detailBackdropProps = useBackdropClose(() => setSelectedVoucherId(null));
+  const cancelBackdropProps = useBackdropClose(() => setCancelTarget(null), Boolean(cancellingId));
 
   const enrichedLines = useMemo(
     () =>
@@ -791,8 +795,10 @@ export const SalesVouchersList: React.FC<SalesVouchersListProps> = ({
 
       {/* Voucher Details Bottom Sheet / Modal */}
       {selectedLine && (
+        <ModalPortal>
         <div
           dir={isRtl ? 'rtl' : 'ltr'}
+          {...detailBackdropProps}
           className="fixed inset-0 bg-black/75 backdrop-blur-sm z-[60] flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto erp-fade-enter"
         >
           <div className="erp-glass-surface rounded-t-3xl sm:rounded-3xl w-full max-w-2xl max-h-[92dvh] sm:max-h-[90vh] overflow-hidden flex flex-col erp-sheet-enter pb-safe sm:pb-0">
@@ -1149,12 +1155,15 @@ export const SalesVouchersList: React.FC<SalesVouchersListProps> = ({
             </div>
           </div>
         </div>
+        </ModalPortal>
       )}
 
       {/* Cancel Voucher Confirmation Modal (Replaces window.confirm) */}
       {cancelTarget && (
+        <ModalPortal>
         <div
           dir={isRtl ? 'rtl' : 'ltr'}
+          {...cancelBackdropProps}
           className="fixed inset-0 bg-black/75 backdrop-blur-sm z-[60] flex items-end sm:items-center justify-center p-0 sm:p-4 erp-fade-enter"
         >
           <div className="erp-glass-surface rounded-t-3xl sm:rounded-3xl w-full max-w-md overflow-hidden border border-rose-400/30 p-5 sm:p-6 space-y-4">
@@ -1217,6 +1226,7 @@ export const SalesVouchersList: React.FC<SalesVouchersListProps> = ({
             </div>
           </div>
         </div>
+        </ModalPortal>
       )}
     </div>
   );

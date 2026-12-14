@@ -18,12 +18,14 @@ import {
   Info
 } from 'lucide-react';
 import { CuveDetails, Client, UserSession, AppSettings, Movement } from '../../types';
+import { ModalPortal } from '../Common/ModalPortal';
 import {
   Language,
   tr,
   isRtlLang,
   formatNumberLocalized,
 } from '../../lib/i18n';
+import { useBackdropClose } from '../../lib/useBackdropClose';
 
 interface PropertyTransferModalProps {
   isOpen: boolean;
@@ -74,6 +76,7 @@ export const PropertyTransferModal: React.FC<PropertyTransferModalProps> = ({
   const [motif, setMotif] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string>('');
+  const backdropProps = useBackdropClose(onClose, isSubmitting);
 
   // Initialisation lors de l'ouverture
   useEffect(() => {
@@ -210,14 +213,19 @@ export const PropertyTransferModal: React.FC<PropertyTransferModalProps> = ({
   };
 
   return (
+    <ModalPortal>
     <div
       dir={isAr ? 'rtl' : 'ltr'}
-      className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 erp-fade-enter"
+      {...backdropProps}
+      className="fixed inset-0 z-[60] bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 erp-fade-enter"
     >
-      <div className="erp-glass-surface rounded-t-3xl sm:rounded-3xl max-w-2xl w-full shadow-2xl flex flex-col max-h-[92dvh] overflow-hidden border border-violet-400/25">
+      <div className="erp-glass-surface rounded-t-3xl sm:rounded-3xl max-w-2xl w-full shadow-2xl flex flex-col max-h-[92dvh] overflow-hidden border border-violet-400/25 erp-sheet-enter">
+        <div className="sm:hidden flex justify-center pt-2.5 pb-1 bg-violet-950/90 shrink-0">
+          <div className="w-10 h-1 rounded-full bg-violet-300/35" />
+        </div>
         
         {/* Header Modal */}
-        <div className="bg-gradient-to-r from-violet-900/90 via-indigo-900/90 to-purple-900/90 text-white px-5 py-4 flex items-center justify-between border-b border-violet-400/20">
+        <div className="bg-gradient-to-r from-violet-900/90 via-indigo-900/90 to-purple-900/90 text-white px-5 py-4 flex items-center justify-between border-b border-violet-400/20 shrink-0">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-violet-500/25 border border-violet-400/40 flex items-center justify-center text-violet-200">
               <Users className="w-5 h-5 text-amber-300" />
@@ -245,7 +253,7 @@ export const PropertyTransferModal: React.FC<PropertyTransferModalProps> = ({
         </div>
 
         {/* Form Body */}
-        <form onSubmit={handleSubmit} className="p-5 sm:p-6 overflow-y-auto space-y-5 text-xs text-violet-100">
+        <form onSubmit={handleSubmit} className="p-5 sm:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))] sm:pb-6 overflow-y-auto min-h-0 flex-1 space-y-5 text-xs text-violet-100">
           
           {errorMessage && (
             <div className="p-3.5 rounded-xl bg-rose-500/15 border border-rose-400/30 text-rose-200 flex items-start gap-2.5">
@@ -530,5 +538,6 @@ export const PropertyTransferModal: React.FC<PropertyTransferModalProps> = ({
         </form>
       </div>
     </div>
+    </ModalPortal>
   );
 };
