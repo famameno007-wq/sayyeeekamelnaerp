@@ -944,8 +944,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     </label>
                     <input
                       type="number"
-                      step="0.005"
-                      min="0.01"
+                      step="0.001"
+                      min="0.001"
                       disabled={!canEditSettings}
                       value={defaultFeeRate}
                       onChange={(e) => setDefaultFeeRate(Number(e.target.value))}
@@ -963,7 +963,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     </label>
                     <input
                       type="number"
-                      step="0.005"
+                      step="0.001"
                       min="0.001"
                       disabled={!canEditSettings}
                       value={defaultGrignonPriceRate}
