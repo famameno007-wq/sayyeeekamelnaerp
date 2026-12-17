@@ -53,6 +53,7 @@ import {
   fetchPurchases,
   createPurchaseRecord,
   updatePurchasePayment,
+  deletePurchaseRecord,
   fetchPurchasePayments,
   recordPurchasePaymentRpc,
   fetchExpenses,
@@ -70,6 +71,7 @@ import {
 } from './lib/supabase';
 import { generateEntityUuid } from './lib/uuid';
 import { getLocalTodayIsoDate } from './lib/dateUtils';
+import { isMissingStockDepositorColumnError } from './lib/partyScope';
 import {
   checkBatchPaymentEligibility,
   deriveEffectiveActiveMalaxeurAssignments,
@@ -516,8 +518,24 @@ export default function App() {
 
   const syncLocalStockFromDbService = useCallback(() => {
     const snap = dbService.exportErpStockSnapshot();
+    const deletedIds = dbService.getDeletedClientIds();
+    const mergePartiesList = (baseList: Party[]): Party[] => {
+      if (!Array.isArray(baseList) || baseList.length === 0) return snap.parties;
+      const snapById = new Map(snap.parties.map((p) => [p.id, p]));
+      const merged = baseList
+        .filter((p) => !deletedIds.has(p.id))
+        .map((p) => (snapById.has(p.id) ? { ...p, ...snapById.get(p.id)! } : p));
+      const existingIds = new Set(merged.map((p) => p.id));
+      for (const sp of snap.parties) {
+        if (!existingIds.has(sp.id)) {
+          merged.push(sp);
+        }
+      }
+      return merged;
+    };
+
     setTanks(snap.tanks);
-    setParties(snap.parties);
+    setParties((prev) => mergePartiesList(prev));
     setOperations(snap.operations);
     setMovements(snap.movements);
     const profileId = currentProfile?.id || loadCachedProfile()?.id;
@@ -526,7 +544,7 @@ export default function App() {
         ...latestSnapshotDataRef.current,
         cachedAt: new Date().toISOString(),
         tanks: snap.tanks,
-        parties: snap.parties,
+        parties: mergePartiesList(latestSnapshotDataRef.current.parties || []),
         operations: snap.operations,
         movements: snap.movements,
       });
@@ -545,6 +563,8 @@ export default function App() {
             parties: cached.parties,
             operations: cached.operations,
             movements: cached.movements,
+            receptions: cached.receptions,
+            productionBatches: cached.productionBatches,
           });
         }
         hydratedLocalDbRef.current = profileId;
@@ -823,6 +843,8 @@ export default function App() {
             parties: nextSnapshot.parties,
             operations: nextSnapshot.operations,
             movements: nextSnapshot.movements,
+            receptions: nextSnapshot.receptions,
+            productionBatches: nextSnapshot.productionBatches,
           });
         }
         setIsOnline(true);
@@ -921,14 +943,21 @@ export default function App() {
           }
         } else {
           ownPartyId = generateEntityUuid();
-          const { error: ownInsErr } = await supabase.from('parties').insert({
+          const ownInsertRow: Record<string, any> = {
             id: ownPartyId,
             ...(currentProfile?.tenant_id ? { tenant_id: currentProfile.tenant_id } : {}),
             code: 'HUILERIE',
             name: `${appSettings.company_name} (Stock Propre)`,
             is_active: true,
             is_deleted: false,
-          });
+            is_stock_depositor: false,
+          };
+          let { error: ownInsErr } = await supabase.from('parties').insert(ownInsertRow);
+          if (ownInsErr && isMissingStockDepositorColumnError(ownInsErr)) {
+            const fallbackOwnRow = { ...ownInsertRow };
+            delete fallbackOwnRow.is_stock_depositor;
+            ({ error: ownInsErr } = await supabase.from('parties').insert(fallbackOwnRow));
+          }
           if (ownInsErr) {
             const { data: racedRow } = await supabase
               .from('parties')
@@ -1278,14 +1307,18 @@ export default function App() {
 
   // Load user & tenant isolated UI preferences whenever authenticated user/tenant changes
   const currentTenantId = currentProfile?.tenant_id ?? null;
+  const currentProfileRef = useRef<UserProfile | null>(currentProfile);
+  currentProfileRef.current = currentProfile;
+
   useEffect(() => {
     setPreviewUiPrefs(null);
-    const localPrefs = loadUserPreferences(currentProfile);
+    const activeProf = currentProfileRef.current;
+    const localPrefs = loadUserPreferences(activeProf);
     setUiPrefs(localPrefs);
 
-    if (!currentProfile) return;
+    if (!activeProf || !currentProfileId) return;
     let cancelled = false;
-    void fetchRemoteUserPreferences(currentProfile).then((remotePrefs) => {
+    void fetchRemoteUserPreferences(activeProf).then((remotePrefs) => {
       if (!cancelled && remotePrefs) {
         setUiPrefs(remotePrefs);
       }
@@ -1293,7 +1326,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [currentProfileId, currentTenantId, currentProfile]);
+  }, [currentProfileId, currentTenantId]);
 
   // Dynamically apply theme, accent, HTML lang & dir (RTL for Arabic, LTR otherwise) without reload
   useEffect(() => {
@@ -1305,6 +1338,20 @@ export default function App() {
       const saved = saveUserPreferences({ lang: nextLang }, currentProfile);
       setUiPrefs(saved);
       setPreviewUiPrefs((prev) => (prev ? { ...prev, lang: nextLang } : null));
+      if (currentProfile) {
+        const updatedProfile: UserProfile = {
+          ...currentProfile,
+          ui_preferences: { ...saved },
+        };
+        setCurrentProfile((prev) =>
+          prev && prev.id === currentProfile.id
+            ? { ...prev, ui_preferences: { ...saved } }
+            : prev
+        );
+        if (currentProfile.id !== DEV_PREVIEW_PROFILE.id) {
+          saveCachedProfile(updatedProfile);
+        }
+      }
     },
     [currentProfile]
   );
@@ -1314,6 +1361,20 @@ export default function App() {
       const saved = saveUserPreferences({ theme: nextTheme, accent: nextAccent }, currentProfile);
       setUiPrefs(saved);
       setPreviewUiPrefs(null);
+      if (currentProfile) {
+        const updatedProfile: UserProfile = {
+          ...currentProfile,
+          ui_preferences: { ...saved },
+        };
+        setCurrentProfile((prev) =>
+          prev && prev.id === currentProfile.id
+            ? { ...prev, ui_preferences: { ...saved } }
+            : prev
+        );
+        if (currentProfile.id !== DEV_PREVIEW_PROFILE.id) {
+          saveCachedProfile(updatedProfile);
+        }
+      }
     },
     [currentProfile]
   );
@@ -1336,6 +1397,8 @@ export default function App() {
       clearOfflineSnapshot(profileId);
     }
     await signOutSession();
+    setPreviewUiPrefs(null);
+    setUiPrefs(loadUserPreferences(null));
     setCurrentProfile(null);
     setTenantContext(null);
     clearBusinessState();
@@ -1422,7 +1485,7 @@ export default function App() {
       setActiveModal({
         type: 'PRINT',
         docType: 'OLIVE_RECEPTION',
-        format: 'A4',
+        format: 'RP80',
         data: tempRec,
       });
     };
@@ -1510,7 +1573,7 @@ export default function App() {
     setActiveModal({
       type: 'PRINT',
       docType: 'OLIVE_RECEPTION',
-      format: 'A4',
+      format: 'RP80',
       data: createdReception,
     });
 
@@ -2707,7 +2770,7 @@ export default function App() {
     setActiveModal({
       type: 'PRINT',
       docType: 'GRIGNON_SALE',
-      format: 'A4',
+      format: 'RP80',
       data: created,
     });
     void appendAuditLog({
@@ -2800,7 +2863,7 @@ export default function App() {
     setActiveModal({
       type: 'PRINT',
       docType: 'PURCHASE_RECEIPT',
-      format: 'A4',
+      format: 'RP80',
       data: created,
     });
     void appendAuditLog({
@@ -2897,6 +2960,123 @@ export default function App() {
       tr(lang, 'Règlement fournisseur de {amount} TND enregistré.', undefined, {
         amount: payload.amountTnd.toFixed(3),
       }),
+      'success'
+    );
+  };
+
+  const handleDeletePurchase = async (purchase: PurchaseBatch) => {
+    if (!currentProfile) return;
+    if (
+      !isAdminProfile(currentProfile) &&
+      !canPerformAction(currentProfile, 'PURCHASES', 'delete') &&
+      !canPerformAction(currentProfile, 'PURCHASES', 'edit')
+    ) {
+      throw new Error(
+        tr(lang, "Permission refusée : suppression de bon d'achat non autorisée.", 'تم رفض الصلاحية: حذف وصل الشراء غير مسموح به.')
+      );
+    }
+
+    const paidLine = buildSupplierStatementLine(purchase, purchasePayments, {
+      legacyPayeFallback: purchasePaymentsTableMissing,
+    });
+    const fallbackRefunded = paidLine.paidAmountTnd;
+
+    const cleanupLocalStockDepositIfAny = async () => {
+      if (purchase.item_type !== 'HUILE_VRAC' || !purchase.doc_number) return;
+      const matchingMov = dbService
+        .getMouvements()
+        .find(
+          (m) =>
+            m.typeMouvement === 'ENTREE' &&
+            (String(m.motif || '').includes(purchase.doc_number) ||
+              String(m.observations || '').includes(purchase.doc_number))
+        );
+      if (matchingMov) {
+        await dbService.supprimerMouvement(
+          matchingMov.id,
+          currentProfile.display_name,
+          true
+        );
+        syncLocalStockFromDbService();
+      }
+    };
+
+    if (purchase.id.startsWith('off-')) {
+      const scopeKey = currentProfile.tenant_id
+        ? `${currentProfile.tenant_id}_${currentProfile.id}`
+        : String(currentProfile.id);
+      const qMatch = offlineQueue.find((q) => q.tempRecord?.id === purchase.id);
+      if (qMatch) {
+        const nextQueue = removeOfflineQueueItem(qMatch.id, undefined, scopeKey);
+        setOfflineQueue(nextQueue);
+      }
+      await cleanupLocalStockDepositIfAny();
+      setPurchases((prev) => prev.filter((p) => p.id !== purchase.id));
+      setPurchasePayments((prev) => prev.filter((p) => p.purchase_id !== purchase.id));
+      showBanner(
+        fallbackRefunded > 0.001
+          ? tr(
+              lang,
+              'Bon {doc} supprimé ({amount} TND restitués en caisse). Son numéro ne sera pas réutilisé.',
+              'تم حذف الوصل {doc} (تمت إعادة {amount} د.ت للصندوق). لن يتم إعادة استخدام رقمه.',
+              { doc: purchase.doc_number, amount: fallbackRefunded.toFixed(3) }
+            )
+          : tr(
+              lang,
+              'Bon {doc} supprimé. Son numéro ne sera pas réutilisé.',
+              'تم حذف الوصل {doc}. لن يتم إعادة استخدام رقمه.',
+              { doc: purchase.doc_number }
+            ),
+        'success'
+      );
+      return;
+    }
+
+    const isDevPreview =
+      import.meta.env.DEV && currentProfile.id === DEV_PREVIEW_PROFILE.id;
+
+    let refundedTnd = fallbackRefunded;
+    if (!isDevPreview) {
+      const res = await deletePurchaseRecord(purchase.id, {
+        doc_number: purchase.doc_number,
+        item_type: purchase.item_type,
+        destination_tank_id: purchase.destination_tank_id,
+        paid_amount_tnd: purchase.paid_amount_tnd,
+        total_price_tnd: purchase.total_price_tnd,
+        payment_status: purchase.payment_status,
+      });
+      refundedTnd = Math.max(res.refunded_amount_tnd || 0, fallbackRefunded);
+    }
+
+    await cleanupLocalStockDepositIfAny();
+    setPurchases((prev) => prev.filter((p) => p.id !== purchase.id));
+    setPurchasePayments((prev) => prev.filter((p) => p.purchase_id !== purchase.id));
+
+    if (!isDevPreview) {
+      void appendAuditLog({
+        action: 'SUPPRESSION_BON_ACHAT',
+        module: 'PURCHASES',
+        record_id: purchase.id,
+        details: `Suppression définitive bon ${purchase.doc_number} (${purchase.supplier_name}, ${Number(purchase.total_price_tnd || 0).toFixed(3)} TND) — Montant restitué en caisse : ${refundedTnd.toFixed(3)} TND`,
+        userName: currentProfile.display_name,
+      });
+      await refreshAllData(true);
+    }
+
+    showBanner(
+      refundedTnd > 0.001
+        ? tr(
+            lang,
+            'Bon {doc} supprimé ({amount} TND restitués en caisse). Le numéro {doc} ne sera jamais réutilisé.',
+            'تم حذف الوصل {doc} نهائياً (تمت إعادة {amount} د.ت إلى الصندوق). لن يتم إعادة استخدام الرقم {doc} أبداً.',
+            { doc: purchase.doc_number, amount: refundedTnd.toFixed(3) }
+          )
+        : tr(
+            lang,
+            'Bon {doc} supprimé définitivement. Le numéro {doc} ne sera jamais réutilisé.',
+            'تم حذف الوصل {doc} نهائياً. لن يتم إعادة استخدام الرقم {doc} أبداً.',
+            { doc: purchase.doc_number }
+          ),
       'success'
     );
   };
@@ -3165,7 +3345,11 @@ export default function App() {
         logoUrl={appSettings.logo_url}
         lang={lang}
         onSelectLanguage={handleSelectLanguage}
-        onAuthenticated={(prof) => setCurrentProfile(prof)}
+        onAuthenticated={(prof) => {
+          setPreviewUiPrefs(null);
+          setUiPrefs(loadUserPreferences(prof));
+          setCurrentProfile(prof);
+        }}
       />
     );
   }
@@ -3588,6 +3772,11 @@ export default function App() {
               purchasePayments={purchasePayments}
               legacyPayeFallback={purchasePaymentsTableMissing}
               canCreate={canPerformAction(currentProfile, 'PURCHASES', 'create')}
+              canDelete={
+                isAdminProfile(currentProfile) ||
+                canPerformAction(currentProfile, 'PURCHASES', 'delete') ||
+                canPerformAction(currentProfile, 'PURCHASES', 'edit')
+              }
               canPay={canPerformAction(currentProfile, 'PURCHASES', 'pay')}
               canExport={canPerformAction(currentProfile, 'PURCHASES', 'export')}
               lang={lang}
@@ -3597,6 +3786,7 @@ export default function App() {
                 setStatementView({ type: 'SUPPLIER', supplierKey })
               }
               onTogglePaymentStatus={handleTogglePurchasePayment}
+              onDeletePurchase={handleDeletePurchase}
               onPrintPurchase={(p) =>
                 setActiveModal({ type: 'PRINT', docType: 'PURCHASE_RECEIPT', data: p, format: 'A4' })
               }
@@ -3803,6 +3993,14 @@ export default function App() {
                   format: 'A4',
                 })
               }
+              onPrintSettlementRP80={(pay) =>
+                setActiveModal({
+                  type: 'PRINT',
+                  docType: 'SALARY_SETTLEMENT',
+                  data: pay,
+                  format: 'RP80',
+                })
+              }
               onExportExcel={() =>
                 exportPersonnelToExcel(
                   employees,
@@ -3909,6 +4107,7 @@ export default function App() {
       {activeModal?.type === 'GRIGNON_SALE' && (
         <GrignonSaleModal
           currentOperator={currentProfile.display_name}
+          defaultGrignonPricePerKg={appSettings.default_grignon_price_per_kg}
           lang={lang}
           onClose={() => setActiveModal(null)}
           onSubmit={handleSaveGrignonSale}
@@ -4090,7 +4289,7 @@ export default function App() {
           docType={activeModal.docType}
           settings={appSettings}
           data={activeModal.data}
-          initialFormat={activeModal.format || 'A4'}
+          initialFormat={activeModal.format || 'RP80'}
           lang={lang}
           onClose={() => setActiveModal(null)}
         />

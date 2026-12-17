@@ -95,7 +95,7 @@ export const OliveReceptionsList: React.FC<OliveReceptionsListProps> = ({
   const isRtl = isRtlLang(lang);
   const todayStr = getLocalTodayIsoDate();
 
-  const [dateFilterMode, setDateFilterMode] = useState<DateFilterMode>('ALL');
+  const [dateFilterMode, setDateFilterMode] = useState<DateFilterMode>('TODAY');
   const [exactDate, setExactDate] = useState<string>(todayStr);
   const [startDate, setStartDate] = useState<string>(todayStr);
   const [endDate, setEndDate] = useState<string>(todayStr);

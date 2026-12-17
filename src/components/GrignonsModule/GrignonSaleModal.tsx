@@ -20,6 +20,7 @@ export type GrignonSaleCreateInput = Omit<
 
 interface GrignonSaleModalProps {
   currentOperator: string;
+  defaultGrignonPricePerKg?: number;
   lang: Language;
   onClose: () => void;
   onSubmit: (sale: GrignonSaleCreateInput) => Promise<void>;
@@ -27,6 +28,7 @@ interface GrignonSaleModalProps {
 
 export const GrignonSaleModal: React.FC<GrignonSaleModalProps> = ({
   currentOperator,
+  defaultGrignonPricePerKg,
   lang,
   onClose,
   onSubmit,
@@ -46,7 +48,9 @@ export const GrignonSaleModal: React.FC<GrignonSaleModalProps> = ({
 
   const [grossWeight, setGrossWeight] = useState<number>(24500);
   const [tareWeight, setTareWeight] = useState<number>(9500);
-  const [unitPriceKg, setUnitPriceKg] = useState<number | ''>(0.18);
+  const [unitPriceKg, setUnitPriceKg] = useState<number | ''>(
+    defaultGrignonPricePerKg && defaultGrignonPricePerKg > 0 ? defaultGrignonPricePerKg : 0.18
+  );
   const [paymentMode, setPaymentMode] = useState<GrignonPaymentMode>('ESPECES');
   const [paymentStatus, setPaymentStatus] = useState<'PAYE' | 'IMPAYE'>('PAYE');
   const [notes, setNotes] = useState<string>('');

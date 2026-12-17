@@ -216,11 +216,8 @@ export const MobileErpShell: React.FC<MobileErpShellProps> = ({
             const Icon = item.icon;
             const isActive = activeModule === item.id;
             const compactBadge =
-              item.id === 'PRODUCTION' && queueCount > 0
-                ? queueCount
-                : item.id === 'CUVES' && alertTanksCount > 0
-                ? alertTanksCount
-                : null;
+              item.id === 'PRODUCTION' && queueCount > 0 ? queueCount : null;
+            const hasRedAlertDot = item.id === 'CUVES' && alertTanksCount > 0;
 
             return (
               <button
@@ -242,14 +239,14 @@ export const MobileErpShell: React.FC<MobileErpShellProps> = ({
                   }`}
                 >
                   <Icon className="w-[18px] h-[18px]" />
-                  {compactBadge !== null && (
+                  {hasRedAlertDot && (
                     <span
-                      className={`absolute -top-1 -right-1.5 min-w-[16px] h-4 px-1 rounded-full text-[9px] font-mono font-bold tabular-nums flex items-center justify-center border ${
-                        item.id === 'CUVES'
-                          ? 'bg-rose-500 text-white border-[#171326]'
-                          : 'bg-amber-400 text-stone-950 border-[#171326]'
-                      }`}
-                    >
+                      className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-rose-500 border border-[#171326] shadow-[0_0_8px_rgba(244,63,94,0.85)]"
+                      aria-label={tr(lang, 'Alerte stock', 'تنبيه مخزون')}
+                    />
+                  )}
+                  {compactBadge !== null && (
+                    <span className="absolute -top-1 -right-1.5 min-w-[16px] h-4 px-1 rounded-full text-[9px] font-mono font-bold tabular-nums flex items-center justify-center border bg-amber-400 text-stone-950 border-[#171326]">
                       {compactBadge}
                     </span>
                   )}
@@ -408,16 +405,23 @@ export const MobileErpShell: React.FC<MobileErpShellProps> = ({
                             >
                               {item.num}.
                             </span>
-                            {item.badge && (
+                            {item.hasAlertDot ? (
                               <span
-                                className={`text-[9px] px-1.5 py-0.5 rounded-full font-bold whitespace-nowrap ${
-                                  isActive
-                                    ? 'bg-white/20 text-white'
-                                    : 'bg-violet-500/20 text-violet-200 border border-violet-400/25'
-                                }`}
-                              >
-                                {item.badge}
-                              </span>
+                                className="w-2.5 h-2.5 rounded-full bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.85)] shrink-0"
+                                aria-label={tr(lang, 'Alerte stock', 'تنبيه مخزون')}
+                              />
+                            ) : (
+                              item.badge && (
+                                <span
+                                  className={`text-[9px] px-1.5 py-0.5 rounded-full font-bold whitespace-nowrap ${
+                                    isActive
+                                      ? 'bg-white/20 text-white'
+                                      : 'bg-violet-500/20 text-violet-200 border border-violet-400/25'
+                                  }`}
+                                >
+                                  {item.badge}
+                                </span>
+                              )
                             )}
                           </div>
                           <span className="text-xs font-bold block truncate mt-0.5">

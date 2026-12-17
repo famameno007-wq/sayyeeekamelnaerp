@@ -329,6 +329,21 @@ export function GestionDeStockOriginal({
     onDataMutated?.();
   };
 
+  const handleSupprimerMouvement = async (mouvementId: string, utilisateur: string) => {
+    if (!canDeleteStock) denyPermission('Supprimer un bon de mouvement', 'حذف وصل حركة');
+    await dbService.supprimerMouvement(mouvementId, utilisateur);
+    refreshState();
+    onDataMutated?.();
+    showToast(
+      tr(
+        lang,
+        'Bon supprimé définitivement. Le numéro reste archivé et ne sera jamais réutilisé.',
+        'تم حذف الوصل نهائياً، ويبقى رقمه محفوظاً ولن يُعاد استخدامه.'
+      ),
+      'success'
+    );
+  };
+
   const handleModifierEntree = async (payload: ModifyStockReceptionPayload) => {
     if (!canEditStock) denyPermission('Modifier un bon BON-REC', 'تعديل وصل استلام');
     await dbService.modifierEntreeStock(payload);
@@ -579,6 +594,7 @@ export function GestionDeStockOriginal({
             canEditEntree={canEditStock}
             canDeleteMouvement={canDeleteStock}
             onAnnulerMouvement={handleAnnulerMouvement}
+            onSupprimerMouvement={handleSupprimerMouvement}
             onModifierEntree={handleModifierEntree}
             onPrintBon={(m) => openReceipt(m, true)}
             settings={settings}
@@ -739,7 +755,7 @@ export function GestionDeStockOriginal({
 
       {/* Toast Synchronisation */}
       {refreshToast && (
-        <ModalPortal>
+        <ModalPortal lockScroll={false}>
           <div
             className={`fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))] md:bottom-6 right-4 md:right-6 z-[55] max-w-[calc(100vw-2rem)] px-4 py-3 rounded-2xl shadow-2xl border backdrop-blur-xl text-xs font-bold flex items-center gap-2.5 transition-all duration-300 ${
               refreshToast.type === 'success'

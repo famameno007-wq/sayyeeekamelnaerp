@@ -53,12 +53,10 @@ export const MovementEntryModal: React.FC<MovementEntryModalProps> = ({
   const activeCuves = useMemo(() => cuvesDetails.filter(c => c.active), [cuvesDetails]);
   const activeClients = useMemo(() => clients.filter(c => c.actif !== false), [clients]);
   
-  const [selectedClientId, setSelectedClientId] = useState<string>(initialClientId || (activeClients[0]?.id || ''));
-  const [selectedCuveId, setSelectedCuveId] = useState<string>(initialCuveId || (activeCuves[0]?.id || ''));
-  const [quantite, setQuantite] = useState<string>('1000');
-  const [observations, setObservations] = useState<string>(
-    tr(lang, "Huile d'olive vierge extra - Première pression à froid", 'زيت زيتون بكر ممتاز - عصرة أولى على البارد')
-  );
+  const [selectedClientId, setSelectedClientId] = useState<string>(initialClientId || '');
+  const [selectedCuveId, setSelectedCuveId] = useState<string>(initialCuveId || '');
+  const [quantite, setQuantite] = useState<string>('');
+  const [observations, setObservations] = useState<string>('');
   const [dateMouvement, setDateMouvement] = useState<string>(new Date().toISOString().slice(0, 16));
   const [isCustomDate, setIsCustomDate] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
@@ -67,36 +65,19 @@ export const MovementEntryModal: React.FC<MovementEntryModalProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
-    if (initialCuveId && activeCuves.some(c => c.id === initialCuveId)) {
-      setSelectedCuveId(initialCuveId);
-    } else {
-      setSelectedCuveId(prev => {
-        if (prev && activeCuves.some(c => c.id === prev)) return prev;
-        const firstAvailable = activeCuves.find(c => c.capaciteRestante > 0) || activeCuves[0];
-        return firstAvailable?.id || '';
-      });
-    }
-  }, [isOpen, initialCuveId, activeCuves]);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    if (initialClientId && activeClients.some(c => c.id === initialClientId)) {
-      setSelectedClientId(initialClientId);
-    } else {
-      setSelectedClientId(prev => {
-        if (prev && activeClients.some(c => c.id === prev)) return prev;
-        return activeClients[0]?.id || '';
-      });
-    }
-  }, [isOpen, initialClientId, activeClients]);
-
-  useEffect(() => {
-    if (isOpen) {
-      setErrorMessage('');
-      setDateMouvement(new Date().toISOString().slice(0, 16));
-      setIsCustomDate(false);
-    }
-  }, [isOpen]);
+    setSelectedCuveId(
+      initialCuveId && activeCuves.some(c => c.id === initialCuveId) ? initialCuveId : ''
+    );
+    setSelectedClientId(
+      initialClientId && activeClients.some(c => c.id === initialClientId) ? initialClientId : ''
+    );
+    setQuantite('');
+    setObservations('');
+    setErrorMessage('');
+    setDateMouvement(new Date().toISOString().slice(0, 16));
+    setIsCustomDate(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, initialCuveId, initialClientId]);
 
   if (!isOpen) return null;
 
@@ -248,11 +229,16 @@ export const MovementEntryModal: React.FC<MovementEntryModalProps> = ({
                   {tr(lang, 'Aucun client disponible — créez un client', 'لا يوجد أي حريف متاح — أضف حريفاً أولاً')}
                 </option>
               ) : (
-                activeClients.map(c => (
-                  <option key={c.id} value={c.id}>
-                    {c.codeClient} - {c.nomComplet} {c.telephone ? `(${c.telephone})` : ''}
+                <>
+                  <option value="">
+                    {tr(lang, '-- Sélectionner un client / déposant --', '-- اختر الحريف / المودِع --')}
                   </option>
-                ))
+                  {activeClients.map(c => (
+                    <option key={c.id} value={c.id}>
+                      {c.codeClient} - {c.nomComplet} {c.telephone ? `(${c.telephone})` : ''}
+                    </option>
+                  ))}
+                </>
               )}
             </select>
           </div>
@@ -283,14 +269,19 @@ export const MovementEntryModal: React.FC<MovementEntryModalProps> = ({
                   {tr(lang, 'Aucune cuve active disponible', 'لا يوجد أي صهريج نشط متاح')}
                 </option>
               ) : (
-                activeCuves.map(cu => {
-                  const libre = cu.capaciteRestante;
-                  return (
-                    <option key={cu.id} value={cu.id} disabled={libre <= 0}>
-                      {cu.numero} - {cu.nom} ({formatNumberLocalized(libre, lang)} L {tr(lang, 'disponible', 'متاح')} {libre <= 0 ? `- ${tr(lang, 'CUVE PLEINE', 'ممتلئ')}` : ''})
-                    </option>
-                  );
-                })
+                <>
+                  <option value="">
+                    {tr(lang, '-- Sélectionner une pile / cuve --', '-- اختر الخزان / الصهريج --')}
+                  </option>
+                  {activeCuves.map(cu => {
+                    const libre = cu.capaciteRestante;
+                    return (
+                      <option key={cu.id} value={cu.id} disabled={libre <= 0}>
+                        {cu.numero} - {cu.nom} ({formatNumberLocalized(libre, lang)} L {tr(lang, 'disponible', 'متاح')} {libre <= 0 ? `- ${tr(lang, 'CUVE PLEINE', 'ممتلئ')}` : ''})
+                      </option>
+                    );
+                  })}
+                </>
               )}
             </select>
           </div>

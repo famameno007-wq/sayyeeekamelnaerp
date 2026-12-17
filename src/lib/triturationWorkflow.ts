@@ -454,6 +454,19 @@ function parseTimestampMs(ts?: string | null, fallback = 0): number {
   return Number.isNaN(ms) ? fallback : ms;
 }
 
+export function isBatchConfirmed(batch?: Partial<ProductionBatch> | null): boolean {
+  if (!batch) return false;
+  if (batch.is_confirmed === true) return true;
+  if (
+    typeof batch.is_confirmed === 'string' &&
+    String(batch.is_confirmed).toLowerCase() === 'true'
+  ) {
+    return true;
+  }
+  if (batch.status === 'CONFIRME') return true;
+  return false;
+}
+
 /**
  * Trie l'historique de trituration en deux groupes distincts :
  * - En haut : lots non confirmés (!is_confirmed), du plus ancien au plus récent.
@@ -464,7 +477,7 @@ export function sortProductionBatchesHistory(batches: ProductionBatch[]): Produc
   const confirmed: ProductionBatch[] = [];
 
   for (const b of batches || []) {
-    if (b.is_confirmed) {
+    if (isBatchConfirmed(b)) {
       confirmed.push(b);
     } else {
       unconfirmed.push(b);

@@ -9,6 +9,8 @@ import { createClient } from '@supabase/supabase-js';
 import adminUsersHandler from './api/admin/users.ts';
 import accountPasswordHandler from './api/account/password.ts';
 import deleteReceptionHandler from './api/receptions/delete.ts';
+import deletePurchaseHandler from './api/purchases/delete.ts';
+import deleteStockHandler from './api/stock/delete.ts';
 import movementHandler from './api/movement.ts';
 import healthHandler from './api/health.ts';
 
@@ -121,6 +123,12 @@ async function startServer() {
 
   // Delete bon de réception (cascade cleanup without reusing document sequence numbers)
   app.all('/api/receptions/delete', (req, res) => deleteReceptionHandler(req, res));
+
+  // Delete bon d'achat (restores spent money without reusing BON-ACH sequence numbers)
+  app.all('/api/purchases/delete', (req, res) => deletePurchaseHandler(req, res));
+
+  // Delete stock movement bon from Historique (without reusing document sequence numbers)
+  app.all('/api/stock/delete', (req, res) => deleteStockHandler(req, res));
 
   // Backward-compatible movement endpoints (/api/movement + legacy aliases)
   app.post(['/api/movement', '/api/mouvement', '/api/mouvements', '/api/movements'], (req, res) =>

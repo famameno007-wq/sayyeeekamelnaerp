@@ -26,6 +26,7 @@ export interface Party {
   notes?: string | null;
   is_active?: boolean;
   is_deleted?: boolean;
+  is_stock_depositor?: boolean;
   created_at?: string;
   updated_at?: string;
 }
@@ -79,6 +80,7 @@ export interface UserProfile {
   is_super_admin?: boolean;
   is_active: boolean;
   permissions?: PermissionMatrix;
+  ui_preferences?: Record<string, unknown> | null;
   created_at?: string;
   updated_at?: string;
 }
@@ -128,6 +130,7 @@ export interface AppSettings {
   threshold: number; // Filling threshold alert %
   oil_density: number; // Fixed 1.1 L/kg conversion reference
   default_milling_fee_per_kg: number; // e.g. 0.200 TND/kg
+  default_grignon_price_per_kg?: number; // e.g. 0.180 TND/kg
   logo_url?: string | null;
   malaxeurs?: MalaxeurConfigItem[];
   settings_json?: Record<string, unknown>;

@@ -57,6 +57,10 @@ import {
   sanitizeSafeUrl,
 } from './sanitize';
 import { generateEntityUuid } from './uuid';
+import {
+  isMissingStockDepositorColumnError,
+  markPartyStockDepositorScope,
+} from './partyScope';
 
 export { supabase, isSupabaseConfigured, generateEntityUuid };
 
@@ -99,6 +103,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   threshold: 85,
   oil_density: OIL_KG_TO_LITRES_FACTOR,
   default_milling_fee_per_kg: 0.200,
+  default_grignon_price_per_kg: 0.180,
   logo_url: null,
   settings_json: {
     unite: 'L',
@@ -106,6 +111,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
     alertSeuilRemplissage: 85,
     email: '',
     website: '',
+    default_grignon_price_per_kg: 0.180,
   },
 };
 
@@ -410,6 +416,12 @@ export async function fetchProfileByAuthUserId(authUserId: string): Promise<User
     is_super_admin: Boolean(data.is_super_admin),
     is_active: data.is_active !== false && (membership ? membership.is_active !== false : true),
     permissions,
+    ui_preferences:
+      data.ui_preferences &&
+      typeof data.ui_preferences === 'object' &&
+      !Array.isArray(data.ui_preferences)
+        ? data.ui_preferences
+        : null,
     created_at: data.created_at,
     updated_at: data.updated_at,
   };
@@ -643,6 +655,8 @@ export async function fetchLiveParties(): Promise<Party[]> {
     ...p,
     is_active: p.is_active !== false,
     is_deleted: Boolean(p.is_deleted),
+    is_stock_depositor:
+      typeof p.is_stock_depositor === 'boolean' ? p.is_stock_depositor : undefined,
   })) as Party[];
 }
 
@@ -650,13 +664,16 @@ export async function createPartyRecord(input: {
   name: string;
   phone?: string;
   notes?: string;
+  is_stock_depositor?: boolean;
 }): Promise<Party> {
   const client = requireSupabase();
+  const isStockDepositor = input.is_stock_depositor === true;
   let lastError: any = null;
+  let includeScopeColumn = true;
   for (let attempt = 0; attempt < 3; attempt++) {
     const code = await getNextBonNumber('CLI');
     const id = generateEntityUuid();
-    const row = {
+    const row: Record<string, any> = {
       id,
       code,
       name: input.name.trim(),
@@ -664,17 +681,31 @@ export async function createPartyRecord(input: {
       notes: input.notes?.trim() || null,
       is_active: true,
       is_deleted: false,
+      ...(includeScopeColumn ? { is_stock_depositor: isStockDepositor } : {}),
     };
-    const { data, error } = await client.from('parties').insert([row]).select().single();
-    if (!error && data) {
+    let res = await client.from('parties').insert([row]).select().single();
+    if (res.error && includeScopeColumn && isMissingStockDepositorColumnError(res.error)) {
+      includeScopeColumn = false;
+      const fallbackRow = { ...row };
+      delete fallbackRow.is_stock_depositor;
+      res = await client.from('parties').insert([fallbackRow]).select().single();
+    }
+    if (!res.error && res.data) {
+      const resolvedFlag =
+        typeof res.data.is_stock_depositor === 'boolean'
+          ? res.data.is_stock_depositor
+          : isStockDepositor;
+      markPartyStockDepositorScope(res.data.id, resolvedFlag);
       return {
-        ...data,
-        is_active: data.is_active !== false,
-        is_deleted: Boolean(data.is_deleted),
+        ...res.data,
+        is_active: res.data.is_active !== false,
+        is_deleted: Boolean(res.data.is_deleted),
+        is_stock_depositor: resolvedFlag,
       } as Party;
     }
-    lastError = error;
-    const isDuplicate = error?.code === '23505' || /duplicate key/i.test(error?.message || '');
+    lastError = res.error;
+    const isDuplicate =
+      res.error?.code === '23505' || /duplicate key/i.test(res.error?.message || '');
     if (!isDuplicate) break;
   }
   throw new Error(lastError?.message || 'Erreur création client.');
@@ -922,6 +953,11 @@ export async function fetchLiveAppSettings(tenantId?: string): Promise<AppSettin
       default_milling_fee_per_kg: Number(
         fallbackRes.data.default_milling_fee_per_kg ?? DEFAULT_APP_SETTINGS.default_milling_fee_per_kg
       ),
+      default_grignon_price_per_kg: Number(
+        fallbackRes.data.default_grignon_price_per_kg ??
+          fbJson.default_grignon_price_per_kg ??
+          DEFAULT_APP_SETTINGS.default_grignon_price_per_kg
+      ),
       logo_url: sanitizeSafeUrl(fallbackRes.data.logo_url),
       malaxeurs: resolveConfiguredMalaxeurs({
         settings_json: fbJson,
@@ -955,6 +991,11 @@ export async function fetchLiveAppSettings(tenantId?: string): Promise<AppSettin
     oil_density: OIL_KG_TO_LITRES_FACTOR,
     default_milling_fee_per_kg: Number(
       data.default_milling_fee_per_kg ?? DEFAULT_APP_SETTINGS.default_milling_fee_per_kg
+    ),
+    default_grignon_price_per_kg: Number(
+      data.default_grignon_price_per_kg ??
+        settingsJson.default_grignon_price_per_kg ??
+        DEFAULT_APP_SETTINGS.default_grignon_price_per_kg
     ),
     logo_url: sanitizeSafeUrl(data.logo_url),
     malaxeurs: resolveConfiguredMalaxeurs({
@@ -1007,7 +1048,8 @@ export async function saveLiveAppSettings(
     updates.settings_json !== undefined ||
     updates.malaxeurs !== undefined ||
     updates.email !== undefined ||
-    updates.website !== undefined
+    updates.website !== undefined ||
+    updates.default_grignon_price_per_kg !== undefined
   ) {
     const mergedJson: Record<string, unknown> = {
       ...existingJson,
@@ -1015,6 +1057,9 @@ export async function saveLiveAppSettings(
     };
     if (updates.email !== undefined) mergedJson.email = updates.email;
     if (updates.website !== undefined) mergedJson.website = updates.website;
+    if (updates.default_grignon_price_per_kg !== undefined) {
+      mergedJson.default_grignon_price_per_kg = Number(updates.default_grignon_price_per_kg);
+    }
     if (updates.malaxeurs !== undefined) {
       mergedJson.malaxeurs = normalizeMalaxeursList(updates.malaxeurs);
     } else if (Array.isArray((updates.settings_json as any)?.malaxeurs)) {
@@ -1073,6 +1118,12 @@ export async function saveLiveAppSettings(
     ...data,
     email: String(data.email ?? savedJson.email ?? updates.email ?? ''),
     website: String(data.website ?? savedJson.website ?? updates.website ?? ''),
+    default_grignon_price_per_kg: Number(
+      data.default_grignon_price_per_kg ??
+        savedJson.default_grignon_price_per_kg ??
+        updates.default_grignon_price_per_kg ??
+        DEFAULT_APP_SETTINGS.default_grignon_price_per_kg
+    ),
     logo_url: sanitizeSafeUrl(data.logo_url),
     oil_density: OIL_KG_TO_LITRES_FACTOR,
     malaxeurs: resolveConfiguredMalaxeurs({
@@ -2707,7 +2758,7 @@ export async function createPurchaseRecord(
 ): Promise<PurchaseBatch> {
   const client = requireSupabase();
   const normalizedDate = normalizeIsoDate(input.date);
-  const docNumber = await getNextBonNumber('ACH', getYearFromIsoDate(normalizedDate));
+  const achYear = getYearFromIsoDate(normalizedDate);
   const id = generateEntityUuid();
   const totalTnd = Math.max(0, Math.round(Number(input.total_price_tnd || 0) * 1000) / 1000);
 
@@ -2728,53 +2779,74 @@ export async function createPurchaseRecord(
       ? 'PARTIEL'
       : 'IMPAYE';
 
-  const baseRow = {
-    id,
-    doc_number: docNumber,
-    date: normalizedDate,
-    supplier_name: input.supplier_name,
-    supplier_phone: input.supplier_phone || null,
-    item_type: input.item_type,
-    quantity: input.quantity,
-    unit_price_tnd: input.unit_price_tnd,
-    total_price_tnd: totalTnd,
-    payment_mode: input.payment_mode,
-    payment_status: resolvedStatus,
-    operator: input.operator,
-    destination_tank_id: input.destination_tank_id || null,
-    notes: input.notes || null,
-  };
-
+  let docNumber = await getNextBonNumber('ACH', achYear);
   let createdData: any = null;
-  const extendedInsert = await client
-    .from('purchases')
-    .insert([
-      {
-        ...baseRow,
-        paid_amount_tnd: initialPaid,
-        remaining_amount_tnd: remainingTnd,
-      },
-    ])
-    .select()
-    .single();
 
-  if (extendedInsert.error) {
-    if (isMissingPurchasePaymentInfraError(extendedInsert.error)) {
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const baseRow = {
+      id,
+      doc_number: docNumber,
+      date: normalizedDate,
+      supplier_name: input.supplier_name,
+      supplier_phone: input.supplier_phone || null,
+      item_type: input.item_type,
+      quantity: input.quantity,
+      unit_price_tnd: input.unit_price_tnd,
+      total_price_tnd: totalTnd,
+      payment_mode: input.payment_mode,
+      payment_status: resolvedStatus,
+      operator: input.operator,
+      destination_tank_id: input.destination_tank_id || null,
+      notes: input.notes || null,
+    };
+
+    const extendedInsert = await client
+      .from('purchases')
+      .insert([
+        {
+          ...baseRow,
+          paid_amount_tnd: initialPaid,
+          remaining_amount_tnd: remainingTnd,
+        },
+      ])
+      .select()
+      .single();
+
+    let insertError = extendedInsert.error;
+    let insertedRow = extendedInsert.data;
+
+    if (insertError && isMissingPurchasePaymentInfraError(insertError)) {
       const legacyStatus = resolvedStatus === 'PAYE' ? 'PAYE' : 'IMPAYE';
       const legacyInsert = await client
         .from('purchases')
         .insert([{ ...baseRow, payment_status: legacyStatus }])
         .select()
         .single();
-      if (legacyInsert.error || !legacyInsert.data) {
-        throw new Error(legacyInsert.error?.message || 'Erreur enregistrement achat.');
-      }
-      createdData = legacyInsert.data;
-    } else {
-      throw new Error(extendedInsert.error.message || 'Erreur enregistrement achat.');
+      insertError = legacyInsert.error;
+      insertedRow = legacyInsert.data;
     }
-  } else {
-    createdData = extendedInsert.data;
+
+    if (!insertError && insertedRow) {
+      createdData = insertedRow;
+      break;
+    }
+
+    const errCode = String(insertError?.code || '');
+    const errMsg = String(insertError?.message || '').toLowerCase();
+    const isDuplicateDocNum =
+      (errCode === '23505' || errMsg.includes('duplicate key')) &&
+      (errMsg.includes('doc_number') || errMsg.includes('purchases_doc_number'));
+
+    if (isDuplicateDocNum && attempt < 5) {
+      docNumber = await getNextBonNumber('ACH', achYear);
+      continue;
+    }
+
+    throw new Error(insertError?.message || 'Erreur enregistrement achat.');
+  }
+
+  if (!createdData) {
+    throw new Error('Erreur enregistrement achat.');
   }
 
   // Record initial payment in purchase_payments if any amount was paid at creation
@@ -3032,6 +3104,205 @@ export async function updatePurchasePayment(id: string, status: 'PAYE' | 'IMPAYE
   if (!updRows || updRows.length === 0) {
     throw new Error("Mise à jour refusée par les permissions serveur ou bon d'achat introuvable.");
   }
+}
+
+export async function deletePurchaseRecord(
+  purchaseId: string,
+  meta?: {
+    doc_number?: string;
+    item_type?: string;
+    destination_tank_id?: string | null;
+    paid_amount_tnd?: number;
+    total_price_tnd?: number;
+    payment_status?: string;
+  }
+): Promise<{ id: string; doc_number?: string; refunded_amount_tnd: number }> {
+  const client = requireSupabase();
+  const cleanId = String(purchaseId || '').trim();
+  if (!cleanId) {
+    throw new Error("Identifiant du bon d'achat manquant.");
+  }
+
+  const purgeLocalFallbackPayments = () => {
+    const existingLocal = readLocalPurchasePaymentsFallback();
+    if (existingLocal.some((p) => p.purchase_id === cleanId)) {
+      writeLocalPurchasePaymentsFallback(existingLocal.filter((p) => p.purchase_id !== cleanId));
+    }
+  };
+
+  // 1. Prefer SECURITY DEFINER RPC (handles cash restitution, tank cleanup, and sequence non-reuse atomically)
+  const rpcRes = await client.rpc('delete_purchase_record', {
+    p_purchase_id: cleanId,
+  });
+  if (!rpcRes.error) {
+    purgeLocalFallbackPayments();
+    const resData = (rpcRes.data || {}) as {
+      id?: string;
+      doc_number?: string;
+      refunded_amount_tnd?: number;
+    };
+    return {
+      id: resData.id || cleanId,
+      doc_number: resData.doc_number || meta?.doc_number,
+      refunded_amount_tnd: Number(resData.refunded_amount_tnd || 0),
+    };
+  }
+
+  const rpcErrMsg = String(rpcRes.error?.message || '').toLowerCase();
+  const isMissingDeleteRpc =
+    rpcRes.error?.code === 'PGRST202' ||
+    rpcRes.error?.code === '42883' ||
+    rpcErrMsg.includes('could not find the function') ||
+    (rpcErrMsg.includes('delete_purchase_record') && rpcErrMsg.includes('does not exist'));
+
+  if (!isMissingDeleteRpc) {
+    throw new Error(rpcRes.error.message || "Erreur lors de la suppression du bon d'achat.");
+  }
+
+  // 2. Fallback to backend API (/api/purchases/delete) using service_role if configured
+  const { data: sessionData } = await client.auth.getSession();
+  const accessToken = sessionData?.session?.access_token;
+  if (accessToken && typeof fetch === 'function') {
+    try {
+      const res = await fetch('/api/purchases/delete', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({ purchaseId: cleanId }),
+      });
+      const rawText = await res.text();
+      const trimmed = rawText.trim();
+      const looksLikeHtml =
+        trimmed.startsWith('<!doctype') ||
+        trimmed.startsWith('<!DOCTYPE') ||
+        trimmed.startsWith('<html');
+      let parsed: any = null;
+      if (!looksLikeHtml && trimmed) {
+        try {
+          parsed = JSON.parse(trimmed);
+        } catch {
+          parsed = null;
+        }
+      }
+      if (res.ok && parsed?.success) {
+        purgeLocalFallbackPayments();
+        return {
+          id: cleanId,
+          doc_number: parsed.doc_number || meta?.doc_number,
+          refunded_amount_tnd: Number(parsed.refunded_amount_tnd || 0),
+        };
+      }
+      if (!looksLikeHtml && res.status !== 503 && res.status !== 404 && parsed?.error) {
+        throw new Error(parsed.error);
+      }
+    } catch (apiErr: any) {
+      if (
+        apiErr?.message &&
+        !/failed to fetch|networkerror|load failed|unexpected token/i.test(apiErr.message)
+      ) {
+        throw apiErr;
+      }
+    }
+  }
+
+  // 3. Direct Supabase fallback (never modifies document_sequences so BON-ACH numbers are never reused)
+  const { data: existingRow } = await client
+    .from('purchases')
+    .select('*')
+    .eq('id', cleanId)
+    .maybeSingle();
+
+  const docNum = existingRow?.doc_number || meta?.doc_number;
+  const itemType = existingRow?.item_type || meta?.item_type;
+  const destTankId = existingRow?.destination_tank_id || meta?.destination_tank_id;
+
+  let paymentsSum = 0;
+  const { data: payRows, error: paySelErr } = await client
+    .from('purchase_payments')
+    .select('amount_tnd')
+    .eq('purchase_id', cleanId);
+  if (!paySelErr && Array.isArray(payRows)) {
+    paymentsSum = payRows.reduce((s, r: any) => s + Number(r.amount_tnd || 0), 0);
+  } else {
+    const localPays = readLocalPurchasePaymentsFallback().filter((p) => p.purchase_id === cleanId);
+    paymentsSum = localPays.reduce((s, p) => s + Number(p.amount_tnd || 0), 0);
+  }
+
+  const paidCol = Number(existingRow?.paid_amount_tnd ?? meta?.paid_amount_tnd ?? 0);
+  const totalCol = Number(existingRow?.total_price_tnd ?? meta?.total_price_tnd ?? 0);
+  const payStatus = existingRow?.payment_status ?? meta?.payment_status;
+  const refundedAmountTnd =
+    Math.round(
+      Math.max(paymentsSum, paidCol, payStatus === 'PAYE' ? totalCol : 0) * 1000
+    ) / 1000;
+
+  if (itemType === 'HUILE_VRAC' && destTankId && docNum) {
+    const { data: linkedOps } = await client
+      .from('operations')
+      .select('id, status')
+      .eq('type', 'ENTREE')
+      .ilike('notes', `%${docNum}%`);
+    if (Array.isArray(linkedOps) && linkedOps.length > 0) {
+      for (const op of linkedOps) {
+        if ((op.status || 'VALIDE') === 'VALIDE') {
+          const { data: opMovs } = await client
+            .from('tank_movements')
+            .select('tank_id, party_id, quantity, direction')
+            .eq('operation_id', op.id)
+            .eq('direction', 'IN');
+          for (const tm of opMovs || []) {
+            const { data: allPartyMovs } = await client
+              .from('tank_movements')
+              .select('direction, quantity, operations!inner(status)')
+              .eq('tank_id', tm.tank_id)
+              .eq('party_id', tm.party_id);
+            const partyBal = (allPartyMovs || []).reduce((acc: number, row: any) => {
+              const st = row?.operations?.status || 'VALIDE';
+              if (st !== 'VALIDE') return acc;
+              return acc + (row.direction === 'IN' ? Number(row.quantity || 0) : -Number(row.quantity || 0));
+            }, 0);
+            if (partyBal < Number(tm.quantity || 0) - 0.01) {
+              throw new Error(
+                `Impossible de supprimer ce bon d'achat : l'huile déposée en cuve (${Number(tm.quantity || 0).toFixed(2)} L) a déjà été vendue ou transférée.`
+              );
+            }
+          }
+        }
+        await client.from('tank_movements').delete().eq('operation_id', op.id);
+        await client.from('operations').delete().eq('id', op.id);
+      }
+    }
+  }
+
+  const { error: delPayErr } = await client
+    .from('purchase_payments')
+    .delete()
+    .eq('purchase_id', cleanId);
+  if (delPayErr && !isMissingPurchasePaymentInfraError(delPayErr)) {
+    const code = String(delPayErr.code || '');
+    if (code !== '42501') {
+      throw new Error(delPayErr.message);
+    }
+  }
+
+  const { error: delPurErr } = await client.from('purchases').delete().eq('id', cleanId);
+  if (delPurErr) {
+    if (/42501|permission|policy/i.test(delPurErr.message || delPurErr.code || '')) {
+      throw new Error(
+        'Suppression bloquée par les règles Supabase. Exécutez la migration SQL "026_delete_purchase_record.sql" dans Supabase SQL Editor.'
+      );
+    }
+    throw new Error(delPurErr.message);
+  }
+
+  purgeLocalFallbackPayments();
+  return {
+    id: cleanId,
+    doc_number: docNum,
+    refunded_amount_tnd: refundedAmountTnd,
+  };
 }
 
 export async function fetchExpenses(): Promise<ExpenseItem[]> {

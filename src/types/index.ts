@@ -22,6 +22,7 @@ export interface Client {
   notes?: string;
   dateCreation: string;
   actif?: boolean;         // Statut actif ou archivé/désactivé
+  isStockDepositor?: boolean;
 }
 
 export interface Movement {

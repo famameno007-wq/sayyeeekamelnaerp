@@ -129,7 +129,11 @@
 @layer base {
   html,
   body {
-    overscroll-behavior-y: none;
+    overscroll-behavior: none;
+    overflow-x: clip;
+    max-width: 100%;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
     -webkit-tap-highlight-color: transparent;
   }
 
@@ -141,15 +145,32 @@
   textarea {
     touch-action: manipulation;
   }
+}
 
-  /* Prevent automatic viewport zoom on iOS Safari when focusing mobile form fields */
-  @media (max-width: 767px) {
-    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
-    select,
-    textarea {
-      font-size: 16px;
-    }
+/* Prevent automatic viewport zoom on mobile Safari/Chrome when focusing ANY form field (overrides Tailwind text-xs/text-sm) */
+@media screen and (max-width: 767px), screen and (hover: none) and (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select,
+  textarea {
+    font-size: 16px !important;
   }
+}
+
+/* Background scroll lock while any bon/modal window is open */
+html.erp-modal-open {
+  overflow: hidden !important;
+  overscroll-behavior: none !important;
+  height: 100%;
+}
+
+html.erp-modal-open body {
+  overscroll-behavior: none !important;
+}
+
+.erp-fade-enter,
+.erp-sheet-enter,
+.erp-sheet-enter [class*="overflow-y"] {
+  overscroll-behavior: contain;
 }
 
 @keyframes erpFadeIn {
@@ -189,10 +210,19 @@
 
 @media print {
   html,
-  body {
+  body,
+  html.erp-modal-open,
+  html.erp-modal-open body {
     color-scheme: light !important;
     background: #ffffff !important;
     color: #000000 !important;
+    position: static !important;
+    top: auto !important;
+    left: auto !important;
+    right: auto !important;
+    width: auto !important;
+    height: auto !important;
+    overflow: visible !important;
   }
 
   #printable-area,

@@ -152,6 +152,7 @@ export async function fetchAllSupabaseData(): Promise<{
   clients: any[] | null;
   movements: any[] | null;
   settings: any | null;
+  receptionPartyIds?: string[];
   error?: string;
 }> {
   if (!supabase) {
@@ -178,7 +179,7 @@ export async function fetchAllSupabaseData(): Promise<{
       // Non-fatal fallback
     }
 
-    const [tRes, pRes, oRes, tmRes, initialSetRes] = await Promise.all([
+    const [tRes, pRes, oRes, tmRes, initialSetRes, recPartiesRes, batchPartiesRes] = await Promise.all([
       fetchStockTablePages((from, to) =>
         client
           .from('tanks')
@@ -212,6 +213,12 @@ export async function fetchAllSupabaseData(): Promise<{
       resolvedTenant
         ? client.from('app_settings').select('*').eq('tenant_id', resolvedTenant).limit(1).maybeSingle()
         : client.from('app_settings').select('*').limit(1).maybeSingle(),
+      fetchStockTablePages((from, to) =>
+        client.from('olive_receptions').select('party_id').range(from, to)
+      ).catch(() => ({ data: [], error: undefined })),
+      fetchStockTablePages((from, to) =>
+        client.from('production_batches').select('party_id').range(from, to)
+      ).catch(() => ({ data: [], error: undefined })),
     ]);
 
     let setRes = initialSetRes;
@@ -238,6 +245,16 @@ export async function fetchAllSupabaseData(): Promise<{
           date_creation: t.created_at,
         }));
 
+    const receptionPartyIdSet = new Set<string>();
+    for (const r of recPartiesRes.data || []) {
+      const pid = String(r?.party_id || '').trim();
+      if (pid) receptionPartyIdSet.add(pid);
+    }
+    for (const pb of batchPartiesRes.data || []) {
+      const pid = String(pb?.party_id || '').trim();
+      if (pid) receptionPartyIdSet.add(pid);
+    }
+
     const clients = pRes.error
       ? null
       : pRes.data.map((p) => ({
@@ -247,6 +264,8 @@ export async function fetchAllSupabaseData(): Promise<{
           telephone: p.phone || null,
           notes: p.notes || null,
           actif: p.is_active !== false && !p.is_deleted,
+          is_stock_depositor:
+            typeof p.is_stock_depositor === 'boolean' ? p.is_stock_depositor : undefined,
           date_creation: p.created_at,
         }));
 
@@ -356,6 +375,7 @@ export async function fetchAllSupabaseData(): Promise<{
       clients,
       movements,
       settings,
+      receptionPartyIds: Array.from(receptionPartyIdSet),
       error: errors.length > 0 ? errors.join(' | ') : undefined,
     };
   } catch (err: any) {

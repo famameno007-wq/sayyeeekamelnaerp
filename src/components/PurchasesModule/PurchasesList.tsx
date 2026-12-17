@@ -11,6 +11,9 @@ import {
   FileText,
   DollarSign,
   AlertTriangle,
+  Trash2,
+  X,
+  AlertCircle,
 } from 'lucide-react';
 import { PurchaseBatch, PurchasePayment } from '../../types/production';
 import {
@@ -22,12 +25,15 @@ import {
   tr,
 } from '../../lib/i18n';
 import { buildSupplierStatementLine, normalizeSupplierKey } from '../../lib/statements';
+import { useBackdropClose } from '../../lib/useBackdropClose';
+import { ModalPortal } from '../Common/ModalPortal';
 
 interface PurchasesListProps {
   purchases: PurchaseBatch[];
   purchasePayments?: PurchasePayment[];
   legacyPayeFallback?: boolean;
   canCreate?: boolean;
+  canDelete?: boolean;
   canPay?: boolean;
   canExport?: boolean;
   lang: Language;
@@ -35,6 +41,7 @@ interface PurchasesListProps {
   onRecordPayment?: (purchase: PurchaseBatch) => void;
   onOpenSupplierStatement?: (supplierKey?: string) => void;
   onTogglePaymentStatus?: (purchaseId: string, nextStatus: 'PAYE' | 'IMPAYE') => Promise<void>;
+  onDeletePurchase?: (purchase: PurchaseBatch) => Promise<void>;
   onPrintPurchase: (purchase: PurchaseBatch) => void;
   onPrintPurchaseRP80?: (purchase: PurchaseBatch) => void;
   onExportExcel: () => void;
@@ -54,6 +61,7 @@ export const PurchasesList: React.FC<PurchasesListProps> = ({
   purchasePayments = [],
   legacyPayeFallback = false,
   canCreate = false,
+  canDelete = false,
   canPay = false,
   canExport = false,
   lang,
@@ -61,6 +69,7 @@ export const PurchasesList: React.FC<PurchasesListProps> = ({
   onRecordPayment,
   onOpenSupplierStatement,
   onTogglePaymentStatus,
+  onDeletePurchase,
   onPrintPurchase,
   onPrintPurchaseRP80,
   onExportExcel,
@@ -75,6 +84,36 @@ export const PurchasesList: React.FC<PurchasesListProps> = ({
   const [searchTerm, setSearchTerm] = useState('');
   const [filterType, setFilterType] = useState<string>('ALL');
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [deletingLine, setDeletingLine] = useState<ReturnType<
+    typeof buildSupplierStatementLine
+  > | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const deleteBackdropProps = useBackdropClose(() => {
+    setDeleteError(null);
+    setDeletingLine(null);
+  }, isDeleting);
+
+  const handleConfirmDelete = async () => {
+    if (!deletingLine || !onDeletePurchase || isDeleting) return;
+    setIsDeleting(true);
+    setDeleteError(null);
+    try {
+      await onDeletePurchase(deletingLine.purchase);
+      setDeletingLine(null);
+    } catch (err: any) {
+      setDeleteError(
+        err?.message ||
+          tr(
+            lang,
+            "Impossible de supprimer ce bon d'achat.",
+            'تعذر حذف وصل الشراء هذا.'
+          )
+      );
+    } finally {
+      setIsDeleting(false);
+    }
+  };
 
   const enrichedPurchases = purchases.map((p) =>
     buildSupplierStatementLine(p, purchasePayments, { legacyPayeFallback })
@@ -382,6 +421,20 @@ export const PurchasesList: React.FC<PurchasesListProps> = ({
                         <span>{tr(lang, 'Ticket', 'تذكرة')}</span>
                       </button>
                     )}
+                    {canDelete && onDeletePurchase && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDeleteError(null);
+                          setDeletingLine(line);
+                        }}
+                        className="min-h-[38px] px-3 py-1.5 bg-rose-500/15 hover:bg-rose-500/25 text-rose-200 border border-rose-400/35 rounded-xl font-bold inline-flex items-center gap-1 text-xs cursor-pointer"
+                        title={tr(lang, "Supprimer ce bon d'achat", 'حذف وصل الشراء')}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>{tr(lang, 'Supprimer', 'حذف')}</span>
+                      </button>
+                    )}
                   </div>
                 </div>
               );
@@ -575,6 +628,20 @@ export const PurchasesList: React.FC<PurchasesListProps> = ({
                               <span>{tr(lang, 'Ticket', 'تذكرة')}</span>
                             </button>
                           )}
+                          {canDelete && onDeletePurchase && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setDeleteError(null);
+                                setDeletingLine(line);
+                              }}
+                              className="px-2.5 py-1 bg-rose-500/15 hover:bg-rose-500/25 text-rose-200 border border-rose-400/35 rounded-full font-bold inline-flex items-center gap-1 text-[11px] transition cursor-pointer"
+                              title={tr(lang, "Supprimer ce bon d'achat", 'حذف وصل الشراء')}
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>{tr(lang, 'Supprimer', 'حذف')}</span>
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -585,6 +652,130 @@ export const PurchasesList: React.FC<PurchasesListProps> = ({
           </table>
         </div>
       </div>
+
+      {/* Confirmation Modal — Suppression Bon d'Achat */}
+      {deletingLine && (
+        <ModalPortal>
+          <div
+            dir={isRtl ? 'rtl' : 'ltr'}
+            {...deleteBackdropProps}
+            className="fixed inset-0 z-[70] bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 erp-fade-enter"
+          >
+            <div className="erp-glass-surface rounded-t-3xl sm:rounded-3xl max-w-md w-full overflow-hidden shadow-2xl border border-rose-400/25 erp-sheet-enter">
+              <div className="sm:hidden flex justify-center pt-2.5 pb-1 shrink-0">
+                <div className="w-10 h-1 rounded-full bg-violet-300/35" />
+              </div>
+
+              <div className="px-5 py-4 bg-rose-500/12 border-b border-rose-400/20 flex items-center justify-between gap-3 text-white">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-rose-500/20 border border-rose-400/35 text-rose-300 flex items-center justify-center shrink-0">
+                    <Trash2 className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="font-extrabold text-sm sm:text-base truncate">
+                      {tr(lang, "Supprimer le bon d'achat", 'حذف وصل الشراء')}
+                    </h3>
+                    <p className="text-[11px] font-mono text-rose-200/85 truncate" dir="ltr">
+                      {deletingLine.purchase.doc_number}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={isDeleting}
+                  onClick={() => {
+                    setDeleteError(null);
+                    setDeletingLine(null);
+                  }}
+                  className="w-8 h-8 flex items-center justify-center rounded-xl text-violet-300/70 hover:text-white hover:bg-white/10 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="p-5 space-y-4">
+                <div className="p-3.5 rounded-2xl bg-[#141022]/85 border border-violet-300/15 space-y-2 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-violet-300/70">{tr(lang, 'Fournisseur', 'المزود')}</span>
+                    <span className="font-extrabold text-white truncate">
+                      {deletingLine.purchase.supplier_name}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-violet-300/70">{tr(lang, 'Quantité & Total', 'الكمية والمجموع')}</span>
+                    <span className="font-mono font-bold text-white" dir="ltr">
+                      {formatNumberLocalized(Number(deletingLine.purchase.quantity || 0), lang)}{' '}
+                      {deletingLine.purchase.item_type === 'OLIVES' ? kgUnit : lUnit} ·{' '}
+                      {fmt3(deletingLine.totalAmountTnd)} {cur}
+                    </span>
+                  </div>
+                  {deletingLine.paidAmountTnd > 0.001 && (
+                    <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-violet-300/12">
+                      <span className="text-emerald-300 font-bold">
+                        {tr(lang, 'Montant restitué en caisse', 'المبلغ المرجع للصندوق')}
+                      </span>
+                      <span className="font-mono font-black text-emerald-300" dir="ltr">
+                        + {fmt3(deletingLine.paidAmountTnd)} {cur}
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                <div className="p-3 rounded-xl bg-amber-500/12 border border-amber-400/30 text-xs text-amber-100 flex items-start gap-2.5 leading-relaxed">
+                  <AlertTriangle className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
+                  <span>
+                    {tr(
+                      lang,
+                      "Cette action supprimera définitivement ce bon d'achat et annulera les sommes dépensées pour les restituer en caisse. Le numéro {doc} ne sera jamais réutilisé : le prochain achat recevra un nouveau numéro.",
+                      'سيتم حذف وصل الشراء هذا نهائياً وإرجاع المبالغ المصروفة إلى الصندوق. لن يتم إعادة استخدام الرقم {doc} أبداً، وسيحصل الوصل القادم على رقم جديد.',
+                      { doc: deletingLine.purchase.doc_number }
+                    )}
+                  </span>
+                </div>
+
+                {deleteError && (
+                  <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-400/35 text-xs text-rose-100 flex items-start gap-2">
+                    <AlertCircle className="w-4 h-4 text-rose-300 shrink-0 mt-0.5" />
+                    <span>{deleteError}</span>
+                  </div>
+                )}
+
+                <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5 pt-2 border-t border-violet-300/12 pb-[max(0.25rem,env(safe-area-inset-bottom,0px))] sm:pb-0">
+                  <button
+                    type="button"
+                    disabled={isDeleting}
+                    onClick={() => {
+                      setDeleteError(null);
+                      setDeletingLine(null);
+                    }}
+                    className="px-4 py-2.5 rounded-full border border-violet-300/20 hover:bg-white/[0.08] text-xs font-semibold text-violet-100 cursor-pointer min-h-[42px]"
+                  >
+                    {tr(lang, 'Annuler', 'إلغاء')}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isDeleting}
+                    onClick={handleConfirmDelete}
+                    className="px-5 py-2.5 rounded-full bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white text-xs font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer min-h-[42px]"
+                  >
+                    {isDeleting ? (
+                      <>
+                        <RefreshCw className="w-4 h-4 animate-spin" />
+                        <span>{tr(lang, 'Suppression...', 'جاري الحذف...')}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Trash2 className="w-4 h-4" />
+                        <span>{tr(lang, 'Confirmer la suppression', 'تأكيد الحذف')}</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </ModalPortal>
+      )}
     </div>
   );
 };

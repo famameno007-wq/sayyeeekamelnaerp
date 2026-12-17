@@ -70,11 +70,7 @@ export const getOrderedSidebarItems = (
     num: 6,
     label: tr(lang, 'Gestion de Stock', 'إدارة المخزون'),
     icon: Database,
-    badge:
-      alertTanksCount > 0
-        ? tr(lang, '{count} alerte(s)', '{count} تنبيه', { count: alertTanksCount })
-        : undefined,
-    badgeColor: 'bg-rose-500/25 text-rose-200 border border-rose-400/35 font-bold',
+    hasAlertDot: alertTanksCount > 0,
   },
   {
     id: 'FINANCES' as ActiveModule,
@@ -160,10 +156,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   <span className="truncate">{item.label}</span>
                 </div>
 
-                {item.badge && (
-                  <span className={`text-[10px] px-2 py-0.5 rounded-full font-mono ${item.badgeColor}`}>
-                    {item.badge}
-                  </span>
+                {item.hasAlertDot ? (
+                  <span
+                    className="w-2.5 h-2.5 rounded-full bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.8)] shrink-0"
+                    aria-label={tr(lang, 'Alerte stock', 'تنبيه مخزون')}
+                  />
+                ) : (
+                  item.badge && (
+                    <span className={`text-[10px] px-2 py-0.5 rounded-full font-mono ${item.badgeColor}`}>
+                      {item.badge}
+                    </span>
+                  )
                 )}
               </button>
             </React.Fragment>

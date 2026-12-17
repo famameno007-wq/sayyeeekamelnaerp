@@ -16,6 +16,7 @@ import {
   X,
   Edit3,
   Loader2,
+  Trash2,
 } from 'lucide-react';
 import { Movement, Client, Cuve, AuditLog, UserSession, AppSettings } from '../types';
 import { exporterHistoriqueMouvementsExcel } from '../services/excelExport';
@@ -55,6 +56,7 @@ interface HistoryAuditProps {
   canEditEntree?: boolean;
   canDeleteMouvement?: boolean;
   onAnnulerMouvement: (mouvementId: string, motif: string, utilisateur: string) => Promise<any> | void;
+  onSupprimerMouvement?: (mouvementId: string, utilisateur: string) => Promise<any> | void;
   onModifierEntree?: (payload: ModifyStockReceptionPayload) => Promise<void>;
   onPrintBon: (mouv: Movement) => void;
   settings: AppSettings;
@@ -70,6 +72,7 @@ export const HistoryAudit: React.FC<HistoryAuditProps> = ({
   canEditEntree = false,
   canDeleteMouvement = true,
   onAnnulerMouvement,
+  onSupprimerMouvement,
   onModifierEntree,
   onPrintBon,
   settings,
@@ -101,6 +104,11 @@ export const HistoryAudit: React.FC<HistoryAuditProps> = ({
   const [cancelError, setCancelError] = useState('');
   const [isCancelling, setIsCancelling] = useState(false);
 
+  // Suppression définitive Modal
+  const [mouvementToDelete, setMouvementToDelete] = useState<Movement | null>(null);
+  const [deleteError, setDeleteError] = useState('');
+  const [isDeleting, setIsDeleting] = useState(false);
+
   // Modification BON-REC Modal
   const [mouvementToEdit, setMouvementToEdit] = useState<Movement | null>(null);
   const [editTankId, setEditTankId] = useState('');
@@ -120,6 +128,7 @@ export const HistoryAudit: React.FC<HistoryAuditProps> = ({
 
   const editBackdrop = useBackdropClose(() => setMouvementToEdit(null), isSavingEdit);
   const cancelBackdrop = useBackdropClose(() => setMouvementToCancel(null), isCancelling);
+  const deleteBackdrop = useBackdropClose(() => setMouvementToDelete(null), isDeleting);
   const detailBackdrop = useBackdropClose(() => setMouvementDetail(null));
 
   useEffect(() => {
@@ -299,6 +308,21 @@ export const HistoryAudit: React.FC<HistoryAuditProps> = ({
       setCancelError(err?.message || tr(lang, "Erreur lors de l'annulation", 'خطأ أثناء الإلغاء'));
     } finally {
       setIsCancelling(false);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!mouvementToDelete || !onSupprimerMouvement) return;
+    setDeleteError('');
+    setIsDeleting(true);
+
+    try {
+      await onSupprimerMouvement(mouvementToDelete.id, currentUser.nomAffiche);
+      setMouvementToDelete(null);
+    } catch (err: any) {
+      setDeleteError(err?.message || tr(lang, 'Erreur lors de la suppression du bon', 'خطأ أثناء حذف الوصل'));
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -666,6 +690,20 @@ export const HistoryAudit: React.FC<HistoryAuditProps> = ({
                                   <RotateCcw className="w-4 h-4" />
                                 </button>
                               )}
+                              {canDeleteMouvement && onSupprimerMouvement && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setDeleteError('');
+                                    setMouvementToDelete(m);
+                                  }}
+                                  className="px-2 py-1 bg-rose-500/15 hover:bg-rose-500/25 text-rose-200 border border-rose-400/35 rounded-lg font-bold text-[11px] flex items-center gap-1 transition cursor-pointer"
+                                  title={tr(lang, 'Supprimer définitivement ce bon', 'حذف هذا الوصل نهائياً')}
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                  <span>{tr(lang, 'Delete', 'حذف')}</span>
+                                </button>
+                              )}
                             </div>
                           </td>
                         </tr>
@@ -793,20 +831,36 @@ export const HistoryAudit: React.FC<HistoryAuditProps> = ({
                           )}
                         </div>
 
-                        {!m.estAnnule && canDeleteMouvement && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setMouvementToCancel(m);
-                              setCancelError('');
-                              setCancelMotif('');
-                            }}
-                            className="p-1.5 rounded-lg text-rose-300 hover:bg-rose-500/15 text-xs font-bold active:scale-95 transition cursor-pointer"
-                            title={tr(lang, 'Annuler ce bon', 'إلغاء هذا الوصل')}
-                          >
-                            <RotateCcw className="w-4 h-4" />
-                          </button>
-                        )}
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {!m.estAnnule && canDeleteMouvement && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setMouvementToCancel(m);
+                                setCancelError('');
+                                setCancelMotif('');
+                              }}
+                              className="p-1.5 rounded-lg text-rose-300 hover:bg-rose-500/15 text-xs font-bold active:scale-95 transition cursor-pointer"
+                              title={tr(lang, 'Annuler ce bon', 'إلغاء هذا الوصل')}
+                            >
+                              <RotateCcw className="w-4 h-4" />
+                            </button>
+                          )}
+                          {canDeleteMouvement && onSupprimerMouvement && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setDeleteError('');
+                                setMouvementToDelete(m);
+                              }}
+                              className="min-h-[38px] px-2.5 py-1.5 bg-rose-500/15 hover:bg-rose-500/25 text-rose-200 border border-rose-400/35 rounded-xl font-bold text-xs flex items-center gap-1 active:scale-95 transition cursor-pointer"
+                              title={tr(lang, 'Supprimer définitivement ce bon', 'حذف هذا الوصل نهائياً')}
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>{tr(lang, 'Delete', 'حذف')}</span>
+                            </button>
+                          )}
+                        </div>
                       </div>
                     </div>
                   );
@@ -1265,6 +1319,88 @@ export const HistoryAudit: React.FC<HistoryAuditProps> = ({
                 className="px-4 py-2 bg-white/[0.06] hover:bg-white/[0.12] border border-violet-300/18 text-violet-100 rounded-full text-xs font-semibold cursor-pointer transition"
               >
                 {tr(lang, 'Fermer', 'إغلاق')}
+              </button>
+            </div>
+          </div>
+        </div>
+        </ModalPortal>
+      )}
+      {/* Modal de Suppression Définitive d'un Bon */}
+      {mouvementToDelete && (
+        <ModalPortal>
+        <div {...deleteBackdrop} dir={isAr ? 'rtl' : 'ltr'} className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 erp-fade-enter">
+          <div className="erp-glass-surface rounded-t-3xl sm:rounded-3xl max-w-md w-full p-5 sm:p-6 max-h-[92dvh] overflow-y-auto erp-sheet-enter pb-[max(1.25rem,env(safe-area-inset-bottom,0px))] sm:pb-6">
+            <div className="sm:hidden flex justify-center pb-2 -mt-1">
+              <span className="w-10 h-1 rounded-full bg-white/25" />
+            </div>
+            <div className="flex items-start gap-3 text-rose-300 mb-3">
+              <div className="p-2 rounded-xl bg-rose-500/15 border border-rose-400/25">
+                <Trash2 className="w-5 h-5 shrink-0" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-white">
+                  {tr(lang, 'Supprimer le Bon {bon} ?', 'حذف الوصل {bon} ؟', { bon: mouvementToDelete.numeroBon })}
+                </h3>
+                <p className="text-xs text-violet-300/70 mt-0.5">
+                  {mouvementToDelete.estAnnule
+                    ? tr(
+                        lang,
+                        'Ce bon est déjà annulé. Sa suppression définitive retirera cette ligne de l’historique tout en conservant son numéro archivé.',
+                        'هذا الوصل ملغى مسبقاً. حذفه النهائي سيزيله من السجل مع الاحتفاظ برقمه دون إعادة استخدام.'
+                      )
+                    : tr(
+                        lang,
+                        'Action irréversible : ce bon sera supprimé définitivement, le stock de la pile/du client sera réajusté automatiquement, et son numéro ne sera jamais réutilisé.',
+                        'إجراء نهائي: سيتم حذف هذا الوصل وتعديل رصيد الخزان والحريف تلقائياً، ولن يُعاد استخدام رقم الوصل أبداً.'
+                      )}
+                </p>
+              </div>
+            </div>
+
+            {deleteError && (
+              <div className={`mb-3 p-3 bg-rose-500/15 ${isAr ? 'border-r-4' : 'border-l-4'} border-rose-400 rounded-xl text-xs text-rose-200 font-medium`}>
+                {deleteError}
+              </div>
+            )}
+
+            <div className="bg-[#151126]/80 p-3.5 rounded-2xl border border-violet-300/12 text-xs space-y-1.5 text-violet-200/80 mb-4">
+              <div>
+                {tr(lang, 'N° Bon :', 'رقم الوصل:')} <strong className="text-white font-mono">{mouvementToDelete.numeroBon}</strong>
+              </div>
+              <div>
+                {tr(lang, 'Type :', 'النوع:')} <strong className="text-white">{formatMovementTypeLabel(mouvementToDelete.typeMouvement, lang)}</strong>
+              </div>
+              <div>
+                {tr(lang, 'Client :', 'الحريف:')} <strong className="text-white">{clients.find((c) => c.id === mouvementToDelete.clientId)?.nomComplet || tr(lang, 'Inconnu', 'غير معروف')}</strong>
+              </div>
+              <div>
+                {tr(lang, 'Pile / Cuve :', 'الخزان:')} <strong className="text-white">{(() => {
+                  const c = cuves.find((cuve) => cuve.id === mouvementToDelete.cuveId);
+                  return c ? `${c.numero} - ${c.nom}` : tr(lang, 'Inconnue', 'غير محدد');
+                })()}</strong>
+              </div>
+              <div>
+                {tr(lang, 'Quantité :', 'الكمية:')} <strong className="text-white font-mono" dir="ltr">{formatNumberLocalized(mouvementToDelete.quantite, lang, 1)} {tr(lang, 'Litres', 'لتر')}</strong>
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={isDeleting}
+                onClick={() => setMouvementToDelete(null)}
+                className="px-4 py-2 bg-white/[0.06] hover:bg-white/[0.12] border border-violet-300/18 rounded-full text-xs font-semibold text-violet-100 cursor-pointer transition disabled:opacity-50"
+              >
+                {tr(lang, 'Annuler', 'إلغاء')}
+              </button>
+              <button
+                type="button"
+                disabled={isDeleting}
+                onClick={handleConfirmDelete}
+                className="px-4 py-2 bg-rose-600/90 hover:bg-rose-500 disabled:opacity-50 text-white rounded-full text-xs font-bold shadow cursor-pointer flex items-center gap-1.5 transition"
+              >
+                {isDeleting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
+                <span>{tr(lang, 'Confirmer Delete', 'تأكيد الحذف')}</span>
               </button>
             </div>
           </div>

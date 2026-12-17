@@ -144,6 +144,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [defaultFeeRate, setDefaultFeeRate] = useState(
     Number(safeSettings.default_milling_fee_per_kg) || 0.2
   );
+  const [defaultGrignonPriceRate, setDefaultGrignonPriceRate] = useState(
+    Number(
+      safeSettings.default_grignon_price_per_kg ??
+        safeSettingsJson.default_grignon_price_per_kg
+    ) || 0.18
+  );
   const [logoUrl, setLogoUrl] = useState<string | null>(safeSettings.logo_url || null);
 
   const [saving, setSaving] = useState(false);
@@ -222,7 +228,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   useEffect(() => {
     setDraftTheme(savedUiPrefs.theme);
     setDraftAccent(savedUiPrefs.accent);
-  }, [savedUiPrefs.theme, savedUiPrefs.accent]);
+  }, [savedUiPrefs.theme, savedUiPrefs.accent, currentProfile?.id]);
+
+  useEffect(() => {
+    setIsLiveFullAppPreview(false);
+    setAppearanceSavedBanner(false);
+    setLangSavedBanner(false);
+  }, [currentProfile?.id]);
 
   // Clear live full-app preview cleanly if navigating away without saving
   useEffect(() => {
@@ -245,6 +257,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     setWebsite(settings.website || safeText(jsonObj.website, ''));
     setThreshold(Number(settings.threshold) || 85);
     setDefaultFeeRate(Number(settings.default_milling_fee_per_kg) || 0.2);
+    setDefaultGrignonPriceRate(
+      Number(settings.default_grignon_price_per_kg ?? jsonObj.default_grignon_price_per_kg) || 0.18
+    );
     setLogoUrl(settings.logo_url || null);
     const resolved = resolveConfiguredMalaxeurs(settings);
     setMalaxeursList(resolved);
@@ -342,6 +357,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           website: website.trim(),
           threshold: Number(threshold),
           default_milling_fee_per_kg: Number(defaultFeeRate),
+          default_grignon_price_per_kg: Number(defaultGrignonPriceRate),
           logo_url: logoUrl,
           settings_json: {
             ...safeSettingsJson,
@@ -350,6 +366,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             threshold: Number(threshold),
             alertSeuilRemplissage: Number(threshold),
             default_milling_fee_per_kg: Number(defaultFeeRate),
+            default_grignon_price_per_kg: Number(defaultGrignonPriceRate),
             malaxeurs: malaxeursList,
           },
         },
@@ -885,7 +902,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   {tr(lang, 'Paramètres Techniques & Tarifs', 'الإعدادات الفنية والتسعيرات')}
                 </h4>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                   <div>
                     <label className="block font-semibold text-violet-300/75 mb-1">
                       {tr(lang, "Seuil d'Alerte Cuve (%)", 'عتبة تنبيه الخزان (%)')}
@@ -932,6 +949,25 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       disabled={!canEditSettings}
                       value={defaultFeeRate}
                       onChange={(e) => setDefaultFeeRate(Number(e.target.value))}
+                      className="w-full p-2.5 bg-[#120f1e]/90 border border-violet-300/20 rounded-xl font-mono font-bold text-white disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-violet-500/30 focus:border-violet-400"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-violet-300/75 mb-1">
+                      {tr(
+                        lang,
+                        'Prix Grignons Défaut / KG (TND)',
+                        'سعر الفيتورة الافتراضي / كغ (د.ت)'
+                      )}
+                    </label>
+                    <input
+                      type="number"
+                      step="0.005"
+                      min="0.001"
+                      disabled={!canEditSettings}
+                      value={defaultGrignonPriceRate}
+                      onChange={(e) => setDefaultGrignonPriceRate(Number(e.target.value))}
                       className="w-full p-2.5 bg-[#120f1e]/90 border border-violet-300/20 rounded-xl font-mono font-bold text-white disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-violet-500/30 focus:border-violet-400"
                     />
                   </div>

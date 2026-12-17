@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import { createPortal } from 'react-dom';
 import {
   Printer,
   X,
@@ -44,6 +43,7 @@ import type {
   SalesCustomerAccountStatementData,
 } from '../../lib/statements';
 import { useBackdropClose } from '../../lib/useBackdropClose';
+import { ModalPortal } from '../Common/ModalPortal';
 
 export type PrintableDocType =
   | 'STOCK_IN'
@@ -76,7 +76,7 @@ export const PrintDocument: React.FC<PrintDocumentProps> = ({
   docType,
   settings,
   data,
-  initialFormat = 'A4',
+  initialFormat = 'RP80',
   lang = 'fr',
   onClose,
 }) => {
@@ -419,10 +419,7 @@ export const PrintDocument: React.FC<PrintDocumentProps> = ({
     </div>
   );
 
-  if (typeof document !== 'undefined' && document.body) {
-    return createPortal(modalNode, document.body);
-  }
-  return modalNode;
+  return <ModalPortal>{modalNode}</ModalPortal>;
 };
 
 // ==========================================

@@ -52,6 +52,7 @@ interface PersonnelManagerProps {
   onPrintAdvance: (adv: SalaryAdvance) => void;
   onPrintAdvanceRP80?: (adv: SalaryAdvance) => void;
   onPrintSettlement: (pay: SalaryPayment) => void;
+  onPrintSettlementRP80?: (pay: SalaryPayment) => void;
   onExportExcel: () => void;
 }
 
@@ -80,6 +81,7 @@ export const PersonnelManager: React.FC<PersonnelManagerProps> = ({
   onPrintAdvance,
   onPrintAdvanceRP80,
   onPrintSettlement,
+  onPrintSettlementRP80,
   onExportExcel,
 }) => {
   const isRtl = isRtlLang(lang);
@@ -1009,7 +1011,7 @@ export const PersonnelManager: React.FC<PersonnelManagerProps> = ({
           onClose={() => setIsAdvanceModalOpen(false)}
           onSubmit={async (params) => {
             const adv = await onRecordAdvance(params);
-            onPrintAdvance(adv);
+            (onPrintAdvanceRP80 ?? onPrintAdvance)(adv);
           }}
         />
       )}
@@ -1026,7 +1028,7 @@ export const PersonnelManager: React.FC<PersonnelManagerProps> = ({
           onClose={() => setSettlingEmployee(null)}
           onSubmit={async (params) => {
             const pay = await onRecordSettlement(params);
-            onPrintSettlement(pay);
+            (onPrintSettlementRP80 ?? onPrintSettlement)(pay);
           }}
         />
       )}

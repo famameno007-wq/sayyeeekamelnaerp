@@ -48,7 +48,6 @@ export const MovementExitModal: React.FC<MovementExitModalProps> = ({
   lang = 'fr'
 }) => {
   const isAr = isRtlLang(lang);
-  const defaultMotif = tr(lang, 'Retrait producteur / Vente en vrac', 'سحب من المنتج / بيع بالجملة');
 
   const selectableClients = useMemo(
     () =>
@@ -60,10 +59,10 @@ export const MovementExitModal: React.FC<MovementExitModalProps> = ({
     [clients, clientBalances]
   );
 
-  const [selectedClientId, setSelectedClientId] = useState<string>(initialClientId || (selectableClients[0]?.id || ''));
+  const [selectedClientId, setSelectedClientId] = useState<string>(initialClientId || '');
   const [selectedCuveId, setSelectedCuveId] = useState<string>('');
-  const [quantite, setQuantite] = useState<string>('500');
-  const [motif, setMotif] = useState<string>(defaultMotif);
+  const [quantite, setQuantite] = useState<string>('');
+  const [motif, setMotif] = useState<string>('');
   const [observations, setObservations] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string>('');
@@ -79,37 +78,16 @@ export const MovementExitModal: React.FC<MovementExitModalProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
-    if (initialClientId && selectableClients.some(c => c.id === initialClientId)) {
-      setSelectedClientId(initialClientId);
-    } else {
-      setSelectedClientId(prev => {
-        if (prev && selectableClients.some(c => c.id === prev)) return prev;
-        return selectableClients[0]?.id || '';
-      });
-    }
-  }, [isOpen, initialClientId, selectableClients]);
-
-  useEffect(() => {
-    if (isOpen) {
-      setErrorMessage('');
-    }
-  }, [isOpen]);
-
-  useEffect(() => {
-    setMotif(defaultMotif);
-  }, [defaultMotif]);
-
-  useEffect(() => {
-    if (cuvesWithClientStock.length > 0) {
-      setSelectedCuveId(prev =>
-        prev && cuvesWithClientStock.some(item => item.cuve.id === prev)
-          ? prev
-          : cuvesWithClientStock[0].cuve.id
-      );
-    } else {
-      setSelectedCuveId('');
-    }
-  }, [selectedClientId, cuvesWithClientStock]);
+    setSelectedClientId(
+      initialClientId && selectableClients.some(c => c.id === initialClientId) ? initialClientId : ''
+    );
+    setSelectedCuveId('');
+    setQuantite('');
+    setMotif('');
+    setObservations('');
+    setErrorMessage('');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, initialClientId]);
 
   if (!isOpen) return null;
 
@@ -242,9 +220,15 @@ export const MovementExitModal: React.FC<MovementExitModalProps> = ({
             </div>
             <select
               value={selectedClientId}
-              onChange={(e) => setSelectedClientId(e.target.value)}
+              onChange={(e) => {
+                setSelectedClientId(e.target.value);
+                setSelectedCuveId('');
+              }}
               className="w-full px-3 py-2 bg-[#120f1e]/90 border border-violet-300/20 rounded-xl text-sm text-white focus:ring-2 focus:ring-amber-400/40 focus:border-amber-400 focus:outline-none"
             >
+              <option value="">
+                {tr(lang, '-- Sélectionner un client / déposant --', '-- اختر الحريف / المودِع --')}
+              </option>
               {selectableClients.map(c => {
                 const bal = clientBalances.find(b => b.client.id === c.id);
                 const tot = bal ? bal.totalStock : 0;
@@ -272,7 +256,17 @@ export const MovementExitModal: React.FC<MovementExitModalProps> = ({
               )}
             </div>
 
-            {cuvesWithClientStock.length === 0 ? (
+            {!selectedClientId ? (
+              <select
+                value=""
+                disabled
+                className="w-full px-3 py-2 bg-[#120f1e]/90 border border-violet-300/20 rounded-xl text-sm text-violet-300/60 opacity-70 focus:outline-none"
+              >
+                <option value="">
+                  {tr(lang, "-- Sélectionnez d'abord un client --", '-- اختر الحريف أولاً --')}
+                </option>
+              </select>
+            ) : cuvesWithClientStock.length === 0 ? (
               <div className="p-3 bg-amber-500/15 border border-amber-400/25 rounded-xl text-xs text-amber-200">
                 {tr(
                   lang,
@@ -286,6 +280,9 @@ export const MovementExitModal: React.FC<MovementExitModalProps> = ({
                 onChange={(e) => setSelectedCuveId(e.target.value)}
                 className="w-full px-3 py-2 bg-[#120f1e]/90 border border-violet-300/20 rounded-xl text-sm text-white focus:ring-2 focus:ring-amber-400/40 focus:border-amber-400 focus:outline-none"
               >
+                <option value="">
+                  {tr(lang, '-- Sélectionner une pile / cuve --', '-- اختر الخزان / الصهريج --')}
+                </option>
                 {cuvesWithClientStock.map(item => (
                   <option key={item.cuve.id} value={item.cuve.id}>
                     {item.cuve.numero} - {item.cuve.nom} ({tr(lang, 'Solde : {qty} L', 'الرصيد: {qty} ل', { qty: formatNumberLocalized(item.quantite, lang) })})

@@ -84,18 +84,17 @@ export const PropertyTransferModal: React.FC<PropertyTransferModalProps> = ({
     setErrorMessage('');
     setIsSubmitting(false);
 
-    // Choisir la cuve source
-    let sourceId = initialCuveId && cuvesWithStock.some((c) => c.id === initialCuveId)
-      ? initialCuveId
-      : cuvesWithStock[0]?.id || activeCuves[0]?.id || '';
+    const sourceId =
+      initialCuveId && activeCuves.some((c) => c.id === initialCuveId) ? initialCuveId : '';
     setSelectedCuveSourceId(sourceId);
-
-    // Choisir cuve dest par défaut (même cuve)
-    setSelectedCuveDestId(sourceId);
+    setSelectedSourceClientId(initialSourceClientId || '');
+    setSelectedDestClientId('');
+    setSelectedCuveDestId('');
     setIsInterTank(false);
     setQuantite('');
-    setMotif(tr(lang, 'Cession et transfert de propriété', 'تنازل وتحويل ملكية'));
-  }, [isOpen, initialCuveId, cuvesWithStock, activeCuves, lang]);
+    setMotif('');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, initialCuveId, initialSourceClientId]);
 
   // Cuve source active
   const cuveSource = useMemo(
@@ -108,28 +107,6 @@ export const PropertyTransferModal: React.FC<PropertyTransferModalProps> = ({
     if (!cuveSource) return [];
     return cuveSource.clients.filter((entry) => entry.quantite > 0.001);
   }, [cuveSource]);
-
-  // Met à jour le propriétaire source sélectionné lorsque la cuve change
-  useEffect(() => {
-    if (!isOpen) return;
-    if (availableOwnersInSource.length === 0) {
-      setSelectedSourceClientId('');
-      return;
-    }
-
-    if (
-      initialSourceClientId &&
-      availableOwnersInSource.some((entry) => entry.client.id === initialSourceClientId)
-    ) {
-      setSelectedSourceClientId(initialSourceClientId);
-    } else {
-      setSelectedSourceClientId((prev) =>
-        prev && availableOwnersInSource.some((entry) => entry.client.id === prev)
-          ? prev
-          : availableOwnersInSource[0]?.client.id || ''
-      );
-    }
-  }, [isOpen, initialSourceClientId, availableOwnersInSource]);
 
   // Quantité maximale disponible pour le propriétaire sélectionné
   const soldeDisponibleSource = useMemo(() => {
@@ -149,31 +126,21 @@ export const PropertyTransferModal: React.FC<PropertyTransferModalProps> = ({
     return cuveDest.capaciteRestante;
   }, [isInterTank, cuveDest]);
 
-  // Initialiser le destinataire (n'importe quel client actif sauf le source s'il s'agit de la même cuve)
-  useEffect(() => {
-    if (!isOpen) return;
-    setSelectedDestClientId((prev) => {
-      if (prev && activeDestClients.some((c) => c.id === prev) && (!isInterTank ? prev !== selectedSourceClientId : true)) {
-        return prev;
-      }
-      const candidate = activeDestClients.find((c) => c.id !== selectedSourceClientId);
-      return candidate?.id || activeDestClients[0]?.id || '';
-    });
-  }, [isOpen, selectedSourceClientId, activeDestClients, isInterTank]);
-
   if (!isOpen) return null;
 
   const numQty = parseFloat(quantite) || 0;
   const isOverSource = numQty > soldeDisponibleSource + 0.001;
   const isOverDest = isInterTank && numQty > capDestLibre + 0.001;
-  const isSameOwnerSameTank = !isInterTank && selectedSourceClientId === selectedDestClientId;
+  const isSameOwnerSameTank = !isInterTank && Boolean(selectedSourceClientId) && selectedSourceClientId === selectedDestClientId;
   const isInvalid =
     numQty <= 0 ||
     isOverSource ||
     isOverDest ||
     isSameOwnerSameTank ||
+    !selectedCuveSourceId ||
     !selectedSourceClientId ||
-    !selectedDestClientId;
+    !selectedDestClientId ||
+    (isInterTank && !selectedCuveDestId);
 
   const sourceClient = clients.find((c) => c.id === selectedSourceClientId);
   const destClient = activeDestClients.find((c) => c.id === selectedDestClientId);
@@ -300,9 +267,15 @@ export const PropertyTransferModal: React.FC<PropertyTransferModalProps> = ({
               </label>
               <select
                 value={selectedCuveSourceId}
-                onChange={(e) => setSelectedCuveSourceId(e.target.value)}
+                onChange={(e) => {
+                  setSelectedCuveSourceId(e.target.value);
+                  setSelectedSourceClientId('');
+                }}
                 className="w-full px-3 py-2 bg-[#120f1e]/90 border border-violet-300/20 rounded-xl text-white focus:outline-none focus:ring-2 focus:ring-violet-500/30"
               >
+                <option value="">
+                  {tr(lang, '-- Choisir pile / cuve source --', '-- اختر الخزان المصدر --')}
+                </option>
                 {activeCuves.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.numero} - {c.nom} ({formatNumberLocalized(c.stockActuel, lang, 1)} L)
@@ -316,7 +289,17 @@ export const PropertyTransferModal: React.FC<PropertyTransferModalProps> = ({
               <label className="block font-bold text-violet-200 mb-1.5">
                 {tr(lang, '2. Propriétaire Actuel (Source)', '2. المالك الحالي (المصدر)')}
               </label>
-              {availableOwnersInSource.length === 0 ? (
+              {!selectedCuveSourceId ? (
+                <select
+                  value=""
+                  disabled
+                  className="w-full px-3 py-2 bg-[#120f1e]/90 border border-violet-300/20 rounded-xl text-violet-300/60 opacity-70 focus:outline-none"
+                >
+                  <option value="">
+                    {tr(lang, "-- Choisir d'abord la cuve --", '-- اختر الخزان أولاً --')}
+                  </option>
+                </select>
+              ) : availableOwnersInSource.length === 0 ? (
                 <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-400/25 text-amber-300 text-[11px]">
                   {tr(lang, 'Aucun client n’a de stock dans cette cuve.', 'لا يوجد أي حريف يمتلك زيتاً في هذا الخزان.')}
                 </div>
@@ -326,6 +309,9 @@ export const PropertyTransferModal: React.FC<PropertyTransferModalProps> = ({
                   onChange={(e) => setSelectedSourceClientId(e.target.value)}
                   className="w-full px-3 py-2 bg-[#120f1e]/90 border border-violet-300/20 rounded-xl text-white focus:outline-none focus:ring-2 focus:ring-violet-500/30"
                 >
+                  <option value="">
+                    {tr(lang, '-- Choisir le propriétaire actuel --', '-- اختر المالك الحالي --')}
+                  </option>
                   {availableOwnersInSource.map((entry) => (
                     <option key={entry.client.id} value={entry.client.id}>
                       {entry.client.nomComplet} — {formatNumberLocalized(entry.quantite, lang, 1)} L
@@ -363,8 +349,11 @@ export const PropertyTransferModal: React.FC<PropertyTransferModalProps> = ({
                 onChange={(e) => setSelectedDestClientId(e.target.value)}
                 className="w-full px-3 py-2 bg-[#120f1e]/90 border border-violet-300/20 rounded-xl text-white focus:outline-none focus:ring-2 focus:ring-violet-500/30"
               >
+                <option value="">
+                  {tr(lang, '-- Choisir le nouveau propriétaire --', '-- اختر المالك الجديد --')}
+                </option>
                 {activeDestClients.map((c) => {
-                  const isCurrentSource = c.id === selectedSourceClientId;
+                  const isCurrentSource = Boolean(selectedSourceClientId) && c.id === selectedSourceClientId;
                   return (
                     <option key={c.id} value={c.id} disabled={!isInterTank && isCurrentSource}>
                       {c.nomComplet} {c.codeClient ? `(${c.codeClient})` : ''}
@@ -386,6 +375,9 @@ export const PropertyTransferModal: React.FC<PropertyTransferModalProps> = ({
                   onChange={(e) => setSelectedCuveDestId(e.target.value)}
                   className="w-full px-3 py-2 bg-[#120f1e]/90 border border-violet-300/20 rounded-xl text-white focus:outline-none focus:ring-2 focus:ring-violet-500/30"
                 >
+                  <option value="">
+                    {tr(lang, '-- Choisir pile destination --', '-- اختر خزان الوجهة --')}
+                  </option>
                   {activeCuves.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.numero} - {c.nom} ({tr(lang, 'Libre:', 'متاح:')} {formatNumberLocalized(c.capaciteRestante, lang, 1)} L)

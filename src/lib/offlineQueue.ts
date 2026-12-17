@@ -23,6 +23,7 @@ import {
   MalaxeurOccupancyHistory,
 } from '../types/production';
 import { calculateGrignonTotalTnd, normalizeOptionalPlate } from './grignonPricing';
+import { markPartyStockDepositorScope } from './partyScope';
 
 export interface StorageLike {
   getItem(key: string): string | null;
@@ -311,20 +312,24 @@ export function clearOfflineQueue(
 // TEMP RECORD FACTORIES (IMMEDIATE PRINTABLE RECEIPTS WHILE OFFLINE)
 // ----------------------------------------------------------------------------
 export function buildTempParty(
-  input: { name: string; phone?: string; notes?: string },
+  input: { name: string; phone?: string; notes?: string; is_stock_depositor?: boolean },
   storage: StorageLike | null = getDefaultStorage()
 ): Party {
   const seq = nextOfflineSeq(storage);
   const now = new Date().toISOString();
   const code = `OFF-CLI-${String(seq).padStart(3, '0')}`;
+  const id = `off-cli-${Date.now()}-${seq}`;
+  const isStockDepositor = input.is_stock_depositor === true;
+  markPartyStockDepositorScope(id, isStockDepositor, storage);
   return {
-    id: `off-cli-${Date.now()}-${seq}`,
+    id,
     code,
     name: input.name.trim(),
     phone: input.phone?.trim() || undefined,
     notes: input.notes?.trim() || undefined,
     is_active: true,
     is_deleted: false,
+    is_stock_depositor: isStockDepositor,
     created_at: now,
   };
 }

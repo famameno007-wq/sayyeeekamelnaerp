@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
-import { createPortal } from 'react-dom';
+import React, { useEffect, useState } from 'react';
 import {
   Printer,
   X,
   Download,
   FileCheck,
+  FileText,
+  Receipt,
   Share2,
   Mail,
   MessageCircle,
@@ -33,6 +34,7 @@ import {
   shareNatively,
 } from '../services/receiptShare';
 import { useBackdropClose } from '../lib/useBackdropClose';
+import { ModalPortal } from './Common/ModalPortal';
 
 interface ReceiptModalProps {
   isOpen: boolean;
@@ -42,6 +44,7 @@ interface ReceiptModalProps {
   cuves: Cuve[];
   settings: AppSettings;
   isDuplicate?: boolean;
+  initialFormat?: 'RP80' | 'A4';
   lang?: Language;
 }
 
@@ -53,15 +56,24 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
   cuves,
   settings,
   isDuplicate = false,
+  initialFormat = 'RP80',
   lang = 'fr',
 }) => {
   const isRtl = isRtlLang(lang);
   const locale = getLocaleForLang(lang);
   const numLocale = getNumberLocaleForLang(lang);
+  const [format, setFormat] = useState<'RP80' | 'A4'>(initialFormat);
   const [showShareMenu, setShowShareMenu] = useState(false);
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
   const [copied, setCopied] = useState(false);
   const backdropProps = useBackdropClose(onClose);
+
+  useEffect(() => {
+    if (isOpen) {
+      setFormat(initialFormat);
+      setShowShareMenu(false);
+    }
+  }, [isOpen, movement?.id, initialFormat]);
 
   if (!isOpen || !movement) return null;
 
@@ -185,6 +197,9 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
           html, body {
             margin: 0 !important;
             padding: 0 !important;
+            width: ${format === 'RP80' ? '80mm' : 'auto'} !important;
+            height: auto !important;
+            min-height: 0 !important;
             background: #ffffff !important;
             color: #000000 !important;
             overflow: visible !important;
@@ -215,11 +230,13 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
             background: #ffffff !important;
           }
           #printable-voucher {
-            padding: 0 !important;
-            margin: 0 !important;
-            width: 100% !important;
+            padding: ${format === 'RP80' ? '2mm 2mm' : '0'} !important;
+            margin: ${format === 'RP80' ? '0 auto' : '0'} !important;
+            width: ${format === 'RP80' ? '74mm' : '100%'} !important;
             min-width: 0 !important;
-            max-width: none !important;
+            max-width: ${format === 'RP80' ? '74mm' : 'none'} !important;
+            border: none !important;
+            box-shadow: none !important;
             overflow: visible !important;
             background: #ffffff !important;
             color: #000000 !important;
@@ -228,15 +245,17 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
             filter: grayscale(100%) contrast(120%);
           }
           @page {
-            size: A4 portrait;
-            margin: 12mm 13mm;
+            size: ${format === 'RP80' ? '80mm auto' : 'A4 portrait'};
+            margin: ${format === 'RP80' ? '2mm 3mm' : '12mm 13mm'};
           }
         }
       `}</style>
 
       <div
         id="receipt-modal-card"
-        className="erp-glass-surface rounded-t-3xl sm:rounded-3xl max-w-3xl w-full shadow-2xl flex flex-col max-h-[94dvh] overflow-hidden erp-sheet-enter"
+        className={`erp-glass-surface rounded-t-3xl sm:rounded-3xl w-full shadow-2xl flex flex-col max-h-[94dvh] overflow-hidden erp-sheet-enter ${
+          format === 'RP80' ? 'max-w-md' : 'max-w-3xl'
+        }`}
       >
         <div className="no-print sm:hidden flex justify-center pt-2.5 pb-1 shrink-0 bg-[#1c1730]/95">
           <div className="w-10 h-1 rounded-full bg-violet-300/35" />
@@ -246,14 +265,44 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
           <div className="flex items-center gap-2 min-w-0">
             <FileCheck className="w-4 h-4 text-violet-300 shrink-0" />
             <span className="text-xs font-bold tracking-wide truncate">
-              {tr(lang, 'Aperçu du Bon Officiel', 'معاينة الوصل الرسمي')} &bull;{' '}
+              {format === 'RP80'
+                ? tr(lang, 'Ticket Thermique 80 mm', 'تذكرة حرارية 80 مم')
+                : tr(lang, 'Aperçu du Bon Officiel', 'معاينة الوصل الرسمي')}{' '}
+              &bull;{' '}
               <span className="font-mono text-violet-200" dir="ltr">
                 {movement.numeroBon}
               </span>
             </span>
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+            <div className="bg-[#120f1e]/90 p-0.5 rounded-full border border-violet-300/18 flex items-center">
+              <button
+                type="button"
+                onClick={() => setFormat('RP80')}
+                className={`px-2.5 sm:px-3 py-1.5 sm:py-1 min-h-[34px] sm:min-h-0 rounded-full text-xs font-bold flex items-center gap-1 transition cursor-pointer ${
+                  format === 'RP80'
+                    ? 'erp-pill-cta text-white shadow-xs'
+                    : 'text-violet-200/75 hover:text-white'
+                }`}
+              >
+                <Receipt className="w-3.5 h-3.5" />
+                <span>{tr(lang, 'Ticket', 'تذكرة')}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setFormat('A4')}
+                className={`px-2.5 sm:px-3 py-1.5 sm:py-1 min-h-[34px] sm:min-h-0 rounded-full text-xs font-bold flex items-center gap-1 transition cursor-pointer ${
+                  format === 'A4'
+                    ? 'erp-pill-cta text-white shadow-xs'
+                    : 'text-violet-200/75 hover:text-white'
+                }`}
+              >
+                <FileText className="w-3.5 h-3.5" />
+                <span>A4</span>
+              </button>
+            </div>
             <button
               type="button"
               onClick={handleWhatsApp}
@@ -421,7 +470,11 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 min-h-[36px] sm:min-h-0 erp-pill-cta text-white rounded-full text-xs font-bold shadow transition cursor-pointer active:scale-95"
             >
               <Printer className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">{tr(lang, 'Imprimer (A4)', 'طباعة (A4)')}</span>
+              <span className="hidden sm:inline">
+                {format === 'RP80'
+                  ? tr(lang, 'Imprimer Ticket', 'طباعة التذكرة')
+                  : tr(lang, 'Imprimer (A4)', 'طباعة (A4)')}
+              </span>
             </button>
 
             <button
@@ -439,8 +492,223 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
         {/* Corps Imprimable — Pure HEX/RGB Monochrome Design */}
         <div
           id="receipt-preview-scroll"
-          className="flex-1 overflow-auto bg-[#0f0c1a]/90 p-2 sm:p-4 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))] sm:pb-4"
+          className={`flex-1 overflow-auto bg-[#0f0c1a]/90 p-2.5 sm:p-5 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))] sm:pb-5 ${
+            format === 'RP80' ? 'flex justify-center items-start' : ''
+          }`}
         >
+        {format === 'RP80' ? (
+          <div
+            id="printable-voucher"
+            dir={isRtl ? 'rtl' : 'ltr'}
+            lang={lang}
+            style={{
+              backgroundColor: '#ffffff',
+              color: '#000000',
+              width: '100%',
+              maxWidth: '315px',
+              padding: '14px',
+              border: '1px solid #a1a1aa',
+              fontFamily: isRtl
+                ? "'Noto Sans Arabic', 'Amiri', Arial, sans-serif"
+                : "'Plus Jakarta Sans', Arial, sans-serif",
+              fontSize: '12px',
+              lineHeight: '1.45',
+            }}
+          >
+            {(isDuplicate || movement.estAnnule) && (
+              <div
+                style={{
+                  textAlign: 'center',
+                  marginBottom: '8px',
+                  border: '1.5px dashed #000000',
+                  backgroundColor: '#f4f4f5',
+                  color: '#000000',
+                  padding: '3px 8px',
+                  fontWeight: 800,
+                  fontSize: '10px',
+                  textTransform: 'uppercase',
+                }}
+              >
+                {movement.estAnnule
+                  ? tr(lang, 'ANNULÉ / CONTRE-PASSÉ', 'ملغى / قيد عكسي')
+                  : tr(lang, 'DUPLICATA DE RÉIMPRESSION', 'نسخة مطابقة لإعادة الطباعة')}
+              </div>
+            )}
+
+            <div style={{ textAlign: 'center', marginBottom: '6px' }}>
+              <div
+                style={{
+                  fontSize: '16px',
+                  fontWeight: 900,
+                  letterSpacing: '-0.02em',
+                  textTransform: 'uppercase',
+                  color: '#000000',
+                  lineHeight: '1.25',
+                }}
+              >
+                {settings.nomEntreprise}
+              </div>
+              {settings.sousTitreArabe && (
+                <div
+                  style={{ fontSize: '11.5px', fontWeight: 700, color: '#000000', marginTop: '2px' }}
+                  dir="rtl"
+                >
+                  {settings.sousTitreArabe}
+                </div>
+              )}
+              {(settings.contactTelephone || settings.adresse) && (
+                <div style={{ fontSize: '11px', fontWeight: 600, color: '#000000', marginTop: '2px' }}>
+                  {[settings.contactTelephone, settings.adresse].filter(Boolean).join(' · ')}
+                </div>
+              )}
+            </div>
+
+            <div style={{ borderTop: '1.5px dashed #000000', margin: '8px 0' }} />
+
+            <div style={{ textAlign: 'center', marginBottom: '6px' }}>
+              <div style={{ fontSize: '12.5px', fontWeight: 900, textTransform: 'uppercase', color: '#000000' }}>
+                {currentType.label}
+              </div>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  fontSize: '11.5px',
+                  fontWeight: 800,
+                  marginTop: '6px',
+                  gap: '8px',
+                }}
+              >
+                <span dir="ltr" style={{ fontFamily: 'monospace', fontWeight: 900 }}>
+                  {movement.numeroBon}
+                </span>
+                <span dir="ltr" style={{ fontFamily: 'monospace', whiteSpace: 'nowrap' }}>
+                  {formattedDate} · {formattedTime}
+                </span>
+              </div>
+              <div style={{ marginTop: '6px' }}>
+                <span
+                  style={{
+                    display: 'inline-block',
+                    padding: '2px 10px',
+                    border: '1.5px solid #000000',
+                    fontSize: '10.5px',
+                    fontWeight: 900,
+                    textTransform: 'uppercase',
+                  }}
+                >
+                  {currentType.badge}
+                </span>
+              </div>
+            </div>
+
+            <div style={{ borderTop: '1.5px dashed #000000', margin: '8px 0' }} />
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '11.5px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
+                <span style={{ fontWeight: 600 }}>{tr(lang, 'Client :', 'الحريف :')}</span>
+                <span style={{ fontWeight: 900, textAlign: isRtl ? 'left' : 'right' }}>
+                  {client?.nomComplet || tr(lang, 'Client Inconnu', 'حريف غير معروف')}
+                </span>
+              </div>
+              {client?.codeClient && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
+                  <span style={{ fontWeight: 600 }}>{tr(lang, 'Code :', 'الرمز :')}</span>
+                  <span dir="ltr" style={{ fontFamily: 'monospace', fontWeight: 700 }}>
+                    {client.codeClient}
+                  </span>
+                </div>
+              )}
+              {client?.telephone && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
+                  <span style={{ fontWeight: 600 }}>{tr(lang, 'Tél. :', 'الهاتف :')}</span>
+                  <span dir="ltr" style={{ fontFamily: 'monospace', fontWeight: 700 }}>
+                    {client.telephone}
+                  </span>
+                </div>
+              )}
+              {movement.typeMouvement === 'TRANSFERT_PROPRIETE' &&
+                movement.sourceClientNom &&
+                movement.destClientNom && (
+                  <>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
+                      <span style={{ fontWeight: 600 }}>{tr(lang, 'Cédant :', 'المتنازل :')}</span>
+                      <span style={{ fontWeight: 800 }}>{movement.sourceClientNom}</span>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
+                      <span style={{ fontWeight: 600 }}>{tr(lang, 'Acquéreur :', 'المستفيد :')}</span>
+                      <span style={{ fontWeight: 800 }}>{movement.destClientNom}</span>
+                    </div>
+                  </>
+                )}
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
+                <span style={{ fontWeight: 600 }}>{tr(lang, 'Pile / Cuve :', 'الصهريج :')}</span>
+                <span style={{ fontWeight: 900, textAlign: isRtl ? 'left' : 'right' }}>
+                  {movement.sourceCuveNom &&
+                  movement.destCuveNom &&
+                  movement.sourceCuveId !== movement.destCuveId
+                    ? `${movement.sourceCuveNom} → ${movement.destCuveNom}`
+                    : `${cuve?.numero || ''} · ${cuve?.nom || ''}`}
+                </span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
+                <span style={{ fontWeight: 600 }}>{tr(lang, 'Opérateur :', 'المشغّل :')}</span>
+                <span style={{ fontWeight: 700 }}>{movement.utilisateur}</span>
+              </div>
+            </div>
+
+            <div
+              style={{
+                borderTop: '2px solid #000000',
+                borderBottom: '2px solid #000000',
+                padding: '7px 0',
+                margin: '10px 0',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'baseline',
+              }}
+            >
+              <span style={{ fontSize: '12.5px', fontWeight: 900, textTransform: 'uppercase' }}>
+                {tr(lang, 'QUANTITÉ HUILE :', 'كمية الزيت :')}
+              </span>
+              <span dir="ltr" style={{ fontFamily: 'monospace', fontSize: '17px', fontWeight: 900 }}>
+                {formatNumberLocalized(movement.quantite, lang, {
+                  minimumFractionDigits: 1,
+                  maximumFractionDigits: 2,
+                })}{' '}
+                {tr(lang, 'L', 'لتر')}
+              </span>
+            </div>
+
+            {(movement.observations || movement.motif) && (
+              <div style={{ fontSize: '11px', marginBottom: '8px', color: '#18181b' }}>
+                <strong>{tr(lang, 'Note :', 'ملاحظة :')}</strong>{' '}
+                {movement.observations || movement.motif}
+              </div>
+            )}
+
+            {movement.estAnnule && (
+              <div
+                style={{
+                  border: '1.5px solid #000000',
+                  padding: '6px 8px',
+                  fontSize: '10.5px',
+                  marginBottom: '8px',
+                }}
+              >
+                <strong>{tr(lang, "Motif d'annulation :", 'سبب الإلغاء :')}</strong>{' '}
+                {movement.motifAnnulation}
+              </div>
+            )}
+
+            <div style={{ borderTop: '1.5px dashed #000000', margin: '8px 0' }} />
+
+            <div style={{ textAlign: 'center', fontSize: '10px', fontWeight: 700, color: '#27272a' }}>
+              {tr(lang, 'Document officiel', 'وثيقة رسمية')} · {settings.nomEntreprise}
+            </div>
+          </div>
+        ) : (
         <div
           id="printable-voucher"
           dir={isRtl ? 'rtl' : 'ltr'}
@@ -975,13 +1243,11 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
             </span>
           </div>
         </div>
+        )}
         </div>
       </div>
     </div>
   );
 
-  if (typeof document !== 'undefined' && document.body) {
-    return createPortal(modalNode, document.body);
-  }
-  return modalNode;
+  return <ModalPortal>{modalNode}</ModalPortal>;
 };

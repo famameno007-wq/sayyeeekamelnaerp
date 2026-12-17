@@ -24,6 +24,12 @@ import {
 import { formatAuditDetailsText, sanitizeSafeUrl } from '../lib/sanitize';
 import { generateEntityUuid } from '../lib/uuid';
 import { Language, tr, formatNumberLocalized } from '../lib/i18n';
+import {
+  isMissingStockDepositorColumnError,
+  isPartyVisibleInGestionDeStock,
+  markPartyStockDepositorScope,
+  unmarkPartyStockScope,
+} from '../lib/partyScope';
 import type { Tank, Party, Operation, TankMovement } from '../types/stock';
 
 interface StorageData {
@@ -76,6 +82,11 @@ export class StorageService {
   private pullSeq = 0;
   private bonMutex: Promise<any> = Promise.resolve();
   private pendingSyncOps: Set<Promise<void>> = new Set();
+  private deletedClientIds: Set<string> = new Set();
+
+  public getDeletedClientIds(): Set<string> {
+    return new Set(this.deletedClientIds);
+  }
 
   private trackSyncOp(op: Promise<void>): void {
     this.pendingSyncOps.add(op);
@@ -180,6 +191,7 @@ export class StorageService {
     this.data = createEmptyData();
     this.settings = { ...DEFAULT_SETTINGS };
     this.backups = [];
+    this.deletedClientIds.clear();
     this.notifyListeners();
   }
 
@@ -219,22 +231,54 @@ export class StorageService {
       let changed = false;
 
       if (Array.isArray(supaData.clients)) {
-        const mappedClients: Client[] = supaData.clients.map((cl: any) => ({
-          id: cl.id,
-          codeClient: cl.code_client,
-          nomComplet: cl.nom_complet,
-          telephone: cl.telephone || undefined,
-          notes: cl.notes || undefined,
-          actif: cl.actif ?? true,
-          dateCreation: cl.date_creation || new Date().toISOString(),
-        }));
+        const stockMovementPartyIds = new Set<string>();
+        if (Array.isArray(supaData.movements)) {
+          for (const m of supaData.movements) {
+            if (m?.est_annule) continue;
+            const cid = String(m?.client_id || '').trim();
+            const scid = String(m?.source_client_id || '').trim();
+            const dcid = String(m?.dest_client_id || '').trim();
+            if (cid) stockMovementPartyIds.add(cid);
+            if (scid) stockMovementPartyIds.add(scid);
+            if (dcid) stockMovementPartyIds.add(dcid);
+          }
+        }
+        const receptionPartyIds = new Set<string>(
+          Array.isArray(supaData.receptionPartyIds) ? supaData.receptionPartyIds : []
+        );
 
         let maxClientNum = 0;
-        for (const cl of mappedClients) {
-          const m = (cl.codeClient || '').match(/(\d+)$/);
+        for (const cl of supaData.clients) {
+          const m = (cl.code_client || '').match(/(\d+)$/);
           if (m) maxClientNum = Math.max(maxClientNum, parseInt(m[1], 10));
         }
         this.data.sequences.cli = Math.max(this.data.sequences.cli || 0, maxClientNum);
+
+        const mappedClients: Client[] = supaData.clients
+          .filter((cl: any) =>
+            isPartyVisibleInGestionDeStock(
+              {
+                id: cl.id,
+                code: cl.code_client,
+                is_stock_depositor: cl.is_stock_depositor,
+              },
+              {
+                stockMovementPartyIds,
+                receptionPartyIds,
+              }
+            )
+          )
+          .map((cl: any) => ({
+            id: cl.id,
+            codeClient: cl.code_client,
+            nomComplet: cl.nom_complet,
+            telephone: cl.telephone || undefined,
+            notes: cl.notes || undefined,
+            actif: cl.actif ?? true,
+            isStockDepositor:
+              typeof cl.is_stock_depositor === 'boolean' ? cl.is_stock_depositor : undefined,
+            dateCreation: cl.date_creation || new Date().toISOString(),
+          }));
 
         if (JSON.stringify(this.data.clients) !== JSON.stringify(mappedClients)) {
           this.data.clients = mappedClients;
@@ -1646,6 +1690,234 @@ export class StorageService {
     return mouv;
   }
 
+  public async supprimerMouvement(
+    mouvementId: string,
+    utilisateur: string,
+    skipRemoteSync: boolean = false
+  ): Promise<Movement> {
+    const mouv = this.data.mouvements.find((m) => m.id === mouvementId);
+    if (!mouv) throw new Error('Mouvement introuvable.');
+
+    if (
+      mouv.numeroBon?.toUpperCase().startsWith('BON-VTE') ||
+      mouv.referencePiece?.toUpperCase().startsWith('BON-VTE') ||
+      (mouv.motif && mouv.motif.startsWith('Sortie Vente '))
+    ) {
+      throw new Error(
+        `Ce prélèvement est lié au bon de vente ${mouv.referencePiece || mouv.numeroBon}. Veuillez annuler ou gérer ce bon depuis le module « Bon de vente ».`
+      );
+    }
+
+    const opId = mouv.mouvementOrigineId;
+    const peers = opId
+      ? this.data.mouvements.filter((p) => p.mouvementOrigineId === opId)
+      : [mouv];
+
+    if (!mouv.estAnnule) {
+      if (mouv.typeMouvement === 'ENTREE') {
+        const soldeActuel = this.getClientSoldeDansCuve(mouv.clientId, mouv.cuveId);
+        if (soldeActuel < mouv.quantite - 0.001) {
+          throw new Error(
+            `Impossible de supprimer cette entrée : le client a déjà retiré ou transféré de l'huile (solde actuel ${soldeActuel.toFixed(1)} L < ${mouv.quantite.toFixed(1)} L).`
+          );
+        }
+      } else if (mouv.typeMouvement === 'SORTIE') {
+        const cuve = this.data.cuves.find((c) => c.id === mouv.cuveId);
+        if (cuve) {
+          const capLibre = Math.round((cuve.capaciteMax - this.getCuveStock(cuve.id)) * 100) / 100;
+          if (mouv.quantite > capLibre + 0.001) {
+            throw new Error(
+              `Impossible de supprimer cette sortie : la cuve '${cuve.nom}' ne dispose plus que de ${capLibre.toFixed(1)} L de capacité libre (besoin de ${mouv.quantite.toFixed(1)} L).`
+            );
+          }
+        }
+      } else if (
+        mouv.typeMouvement === 'TRANSFERT_ENTREE' ||
+        mouv.typeMouvement === 'TRANSFERT_SORTIE'
+      ) {
+        const entreePeer =
+          peers.find((p) => p.typeMouvement === 'TRANSFERT_ENTREE') ||
+          (mouv.typeMouvement === 'TRANSFERT_ENTREE' ? mouv : undefined);
+        const sortiePeer =
+          peers.find((p) => p.typeMouvement === 'TRANSFERT_SORTIE') ||
+          (mouv.typeMouvement === 'TRANSFERT_SORTIE' ? mouv : undefined);
+
+        if (entreePeer) {
+          const soldeDest = this.getClientSoldeDansCuve(entreePeer.clientId, entreePeer.cuveId);
+          if (soldeDest < entreePeer.quantite - 0.001) {
+            throw new Error(
+              `Impossible de supprimer ce transfert : le client n'a plus assez d'huile dans la cuve de destination (solde ${soldeDest.toFixed(1)} L < ${entreePeer.quantite.toFixed(1)} L).`
+            );
+          }
+        }
+        if (sortiePeer) {
+          const cuveSrc = this.data.cuves.find((c) => c.id === sortiePeer.cuveId);
+          if (cuveSrc) {
+            const capLibreSrc = Math.round((cuveSrc.capaciteMax - this.getCuveStock(cuveSrc.id)) * 100) / 100;
+            if (sortiePeer.quantite > capLibreSrc + 0.001) {
+              throw new Error(
+                `Impossible de supprimer ce transfert : la cuve d'origine '${cuveSrc.nom}' ne dispose plus que de ${capLibreSrc.toFixed(1)} L de capacité libre.`
+              );
+            }
+          }
+        }
+      } else if (mouv.typeMouvement === 'TRANSFERT_PROPRIETE') {
+        const destClientId = mouv.destClientId || mouv.clientId;
+        const destCuveId = mouv.destCuveId || mouv.cuveId;
+        const srcCuveId = mouv.sourceCuveId || mouv.cuveId;
+
+        const soldeAcquereur = this.getClientSoldeDansCuve(destClientId, destCuveId);
+        if (soldeAcquereur < mouv.quantite - 0.001) {
+          throw new Error(
+            `Impossible de supprimer ce transfert de propriété : le bénéficiaire a déjà vendu ou transféré l'huile (solde actuel ${soldeAcquereur.toFixed(1)} L < ${mouv.quantite.toFixed(1)} L).`
+          );
+        }
+
+        if (srcCuveId && destCuveId && srcCuveId !== destCuveId) {
+          const cuveSrc = this.data.cuves.find((c) => c.id === srcCuveId);
+          if (cuveSrc) {
+            const capLibreSrc = Math.round((cuveSrc.capaciteMax - this.getCuveStock(cuveSrc.id)) * 100) / 100;
+            if (mouv.quantite > capLibreSrc + 0.001) {
+              throw new Error(
+                `Impossible de supprimer ce transfert inter-cuves : la cuve source '${cuveSrc.nom}' ne dispose plus que de ${capLibreSrc.toFixed(1)} L de capacité libre.`
+              );
+            }
+          }
+        }
+      }
+    }
+
+    // Preserve sequence high-water mark so deleted bon numbers are never reused locally
+    const currentYear = new Date().getFullYear();
+    for (const p of peers) {
+      const match = (p.numeroBon || '').match(/^BON-(REC|SOR|TRF)-(\d{4})-(\d+)$/i);
+      if (match && parseInt(match[2], 10) === currentYear) {
+        const seqKey = match[1].toLowerCase() as 'rec' | 'sor' | 'trf';
+        const num = parseInt(match[3], 10);
+        this.data.sequences[seqKey] = Math.max(this.data.sequences[seqKey] || 0, num);
+      }
+    }
+
+    if (!skipRemoteSync && (await this.hasActiveSupabaseSession()) && supabase) {
+      let deletedRemotely = false;
+
+      // 1. Prefer SECURITY DEFINER RPC
+      const rpcRes = await supabase.rpc('delete_stock_movement', {
+        p_movement_id: mouv.id,
+        p_operation_id: opId || null,
+      });
+
+      if (!rpcRes.error) {
+        deletedRemotely = true;
+      } else {
+        const rpcMsg = String(rpcRes.error?.message || '').toLowerCase();
+        const isMissingRpc =
+          rpcRes.error?.code === 'PGRST202' ||
+          rpcRes.error?.code === '42883' ||
+          rpcMsg.includes('could not find the function') ||
+          (rpcMsg.includes('delete_stock_movement') && rpcMsg.includes('does not exist'));
+
+        if (!isMissingRpc) {
+          throw new Error(rpcRes.error.message || 'Erreur lors de la suppression du bon.');
+        }
+      }
+
+      // 2. Backend API (/api/stock/delete) fallback if RPC not installed yet
+      if (!deletedRemotely) {
+        const { data: sessionData } = await supabase.auth.getSession();
+        const accessToken = sessionData?.session?.access_token;
+        if (accessToken && typeof fetch === 'function') {
+          try {
+            const res = await fetch('/api/stock/delete', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${accessToken}`,
+              },
+              body: JSON.stringify({
+                movementId: mouv.id,
+                operationId: opId || null,
+              }),
+            });
+            const rawText = await res.text();
+            const trimmed = rawText.trim();
+            const looksLikeHtml =
+              trimmed.startsWith('<!doctype') ||
+              trimmed.startsWith('<!DOCTYPE') ||
+              trimmed.startsWith('<html');
+            let parsed: any = null;
+            if (!looksLikeHtml && trimmed) {
+              try {
+                parsed = JSON.parse(trimmed);
+              } catch {
+                parsed = null;
+              }
+            }
+            if (res.ok && parsed?.success) {
+              deletedRemotely = true;
+            } else if (!looksLikeHtml && res.status !== 503 && res.status !== 404 && parsed?.error) {
+              throw new Error(parsed.error);
+            }
+          } catch (apiErr: any) {
+            if (
+              apiErr?.message &&
+              !/failed to fetch|networkerror|load failed|unexpected token/i.test(apiErr.message)
+            ) {
+              throw apiErr;
+            }
+          }
+        }
+      }
+
+      // 3. Direct Supabase DELETE fallback
+      if (!deletedRemotely) {
+        if (opId) {
+          await supabase.from('tank_movements').delete().eq('operation_id', opId);
+          const { data: delOps, error: delOpErr } = await supabase
+            .from('operations')
+            .delete()
+            .eq('id', opId)
+            .select('id');
+
+          if (delOpErr || !delOps || delOps.length === 0) {
+            throw new Error(
+              delOpErr?.message ||
+                'Suppression bloquée par les permissions Supabase. Exécutez la migration SQL "024_delete_stock_movement.sql" dans Supabase SQL Editor pour activer la suppression définitive des bons.'
+            );
+          }
+          deletedRemotely = true;
+        } else {
+          const { data: delTm, error: delTmErr } = await supabase
+            .from('tank_movements')
+            .delete()
+            .eq('id', mouv.id)
+            .select('id');
+
+          if (delTmErr || !delTm || delTm.length === 0) {
+            throw new Error(
+              delTmErr?.message ||
+                'Suppression bloquée par les permissions Supabase. Exécutez la migration SQL "024_delete_stock_movement.sql" dans Supabase SQL Editor.'
+            );
+          }
+          deletedRemotely = true;
+        }
+      }
+    }
+
+    const peerIds = new Set(peers.map((p) => p.id));
+    this.data.mouvements = this.data.mouvements.filter((m) => !peerIds.has(m.id));
+
+    this.logAudit(
+      utilisateur,
+      'SUPPRESSION_MOUVEMENT',
+      'operations',
+      opId || mouv.id,
+      `Suppression définitive du bon ${mouv.numeroBon} (${mouv.quantite.toFixed(1)} L)`
+    );
+    this.saveData(this.data);
+    return mouv;
+  }
+
   public async modifierEntreeStock(params: {
     operationId: string;
     tankId: string;
@@ -2456,7 +2728,8 @@ export class StorageService {
     nomComplet: string,
     telephone?: string,
     notes?: string,
-    skipRemoteSync: boolean = false
+    skipRemoteSync: boolean = false,
+    isStockDepositor: boolean = true
   ): Promise<Client> {
     const nomClean = nomComplet.trim();
     if (!nomClean) throw new Error('Le nom complet ou la raison sociale est obligatoire.');
@@ -2472,7 +2745,11 @@ export class StorageService {
         notes: notes?.trim(),
         dateCreation: new Date().toISOString(),
         actif: true,
+        isStockDepositor,
       };
+      if (!StorageService.isTestMode) {
+        markPartyStockDepositorScope(localClient.id, isStockDepositor);
+      }
       this.data.clients.push(localClient);
       this.logAudit(
         'Gérant (Admin)',
@@ -2487,6 +2764,7 @@ export class StorageService {
 
     let inserted: any = null;
     let lastError: any = null;
+    let includeScopeColumn = true;
     for (let attempt = 0; attempt < 3; attempt++) {
       const { data: codeData, error: codeErr } = await supabase.rpc('get_next_bon_number', {
         p_type: 'CLI',
@@ -2498,22 +2776,25 @@ export class StorageService {
 
       const clientId = generateEntityUuid();
       const dateCreation = new Date().toISOString();
-      const res = await supabase
-        .from('parties')
-        .insert([
-          {
-            id: clientId,
-            code: String(codeData),
-            name: nomClean,
-            phone: telephone?.trim() || null,
-            notes: notes?.trim() || null,
-            is_active: true,
-            is_deleted: false,
-            created_at: dateCreation,
-          },
-        ])
-        .select()
-        .single();
+      const insertRow: Record<string, any> = {
+        id: clientId,
+        code: String(codeData),
+        name: nomClean,
+        phone: telephone?.trim() || null,
+        notes: notes?.trim() || null,
+        is_active: true,
+        is_deleted: false,
+        created_at: dateCreation,
+        ...(includeScopeColumn ? { is_stock_depositor: isStockDepositor } : {}),
+      };
+
+      let res = await supabase.from('parties').insert([insertRow]).select().single();
+      if (res.error && includeScopeColumn && isMissingStockDepositorColumnError(res.error)) {
+        includeScopeColumn = false;
+        const fallbackRow = { ...insertRow };
+        delete fallbackRow.is_stock_depositor;
+        res = await supabase.from('parties').insert([fallbackRow]).select().single();
+      }
 
       if (!res.error && res.data) {
         inserted = res.data;
@@ -2532,6 +2813,14 @@ export class StorageService {
       throw new Error(lastError?.message || 'Erreur création client Supabase.');
     }
 
+    const resolvedDepositorFlag =
+      typeof inserted.is_stock_depositor === 'boolean'
+        ? inserted.is_stock_depositor
+        : isStockDepositor;
+    if (!StorageService.isTestMode) {
+      markPartyStockDepositorScope(inserted.id, resolvedDepositorFlag);
+    }
+
     const confirmedClient: Client = {
       id: inserted.id,
       codeClient: inserted.code,
@@ -2540,6 +2829,7 @@ export class StorageService {
       notes: inserted.notes || undefined,
       dateCreation: inserted.created_at,
       actif: inserted.is_active !== false,
+      isStockDepositor: resolvedDepositorFlag,
     };
 
     this.data.clients = this.data.clients.filter((c) => c.id !== confirmedClient.id);
@@ -2720,6 +3010,10 @@ export class StorageService {
       }
     }
 
+    this.deletedClientIds.add(clientId);
+    if (!StorageService.isTestMode) {
+      unmarkPartyStockScope(clientId);
+    }
     this.data.clients = this.data.clients.filter((c) => c.id !== clientId);
     this.logAudit(
       'Gérant (Admin)',
@@ -2963,6 +3257,7 @@ export class StorageService {
       notes: cl.notes,
       is_active: cl.actif,
       is_deleted: false,
+      is_stock_depositor: cl.isStockDepositor ?? true,
       created_at: cl.dateCreation,
     }));
 
@@ -3034,6 +3329,8 @@ export class StorageService {
     parties?: Party[];
     operations?: Operation[];
     movements?: TankMovement[];
+    receptions?: Array<{ party_id?: string | null }>;
+    productionBatches?: Array<{ party_id?: string | null }>;
     auditLogs?: AuditLog[];
   }): boolean {
     if (StorageService.isTestMode || !snap || !Array.isArray(snap.tanks)) {
@@ -3050,21 +3347,55 @@ export class StorageService {
       notes: t.notes || undefined,
     }));
 
-    const mappedClients: Client[] = (snap.parties || []).map((p) => ({
-      id: p.id,
-      codeClient: p.code,
-      nomComplet: p.name,
-      telephone: p.phone || undefined,
-      notes: p.notes || undefined,
-      actif: p.is_active !== false && !p.is_deleted,
-      dateCreation: p.created_at || new Date().toISOString(),
-    }));
-
     const opsMap = new Map<string, Operation>();
     for (const op of snap.operations || []) {
       opsMap.set(op.id, op);
     }
-    const partyNameMap = new Map(mappedClients.map((c) => [c.id, c.nomComplet]));
+
+    const stockMovementPartyIds = new Set<string>();
+    for (const tm of snap.movements || []) {
+      const op = opsMap.get(tm.operation_id);
+      if (op?.status === 'ANNULE') continue;
+      const pid = String(tm.party_id || '').trim();
+      if (pid) stockMovementPartyIds.add(pid);
+    }
+    for (const op of snap.operations || []) {
+      if (op.status === 'ANNULE') continue;
+      if (op.source_party_id) stockMovementPartyIds.add(String(op.source_party_id).trim());
+      if (op.target_party_id) stockMovementPartyIds.add(String(op.target_party_id).trim());
+    }
+
+    const receptionPartyIds = new Set<string>();
+    for (const r of snap.receptions || []) {
+      const pid = String(r?.party_id || '').trim();
+      if (pid) receptionPartyIds.add(pid);
+    }
+    for (const pb of snap.productionBatches || []) {
+      const pid = String(pb?.party_id || '').trim();
+      if (pid) receptionPartyIds.add(pid);
+    }
+
+    const allParties = snap.parties || [];
+    const mappedClients: Client[] = allParties
+      .filter((p) =>
+        isPartyVisibleInGestionDeStock(p, {
+          stockMovementPartyIds,
+          receptionPartyIds,
+        })
+      )
+      .map((p) => ({
+        id: p.id,
+        codeClient: p.code,
+        nomComplet: p.name,
+        telephone: p.phone || undefined,
+        notes: p.notes || undefined,
+        actif: p.is_active !== false && !p.is_deleted,
+        isStockDepositor:
+          typeof p.is_stock_depositor === 'boolean' ? p.is_stock_depositor : undefined,
+        dateCreation: p.created_at || new Date().toISOString(),
+      }));
+
+    const partyNameMap = new Map(allParties.map((p) => [p.id, p.name]));
     const tankNameMap = new Map(mappedCuves.map((c) => [c.id, c.nom]));
 
     const opMovementsMap = new Map<string, TankMovement[]>();
@@ -3129,8 +3460,8 @@ export class StorageService {
     let maxSor = 0;
     let maxTrf = 0;
     let maxCli = 0;
-    for (const cl of mappedClients) {
-      const m = (cl.codeClient || '').match(/(\d+)$/);
+    for (const p of allParties) {
+      const m = (p.code || '').match(/(\d+)$/);
       if (m) maxCli = Math.max(maxCli, parseInt(m[1], 10));
     }
     for (const m of mappedMovements) {

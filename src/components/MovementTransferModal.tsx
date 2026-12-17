@@ -47,7 +47,6 @@ export const MovementTransferModal: React.FC<MovementTransferModalProps> = ({
   lang = 'fr'
 }) => {
   const isAr = isRtlLang(lang);
-  const defaultMotif = tr(lang, 'Transvasement pour décantation / filtration', 'تحويل للترسيب / التصفية');
   const activeCuves = useMemo(() => cuvesDetails.filter(c => c.active), [cuvesDetails]);
   const selectableClients = useMemo(
     () =>
@@ -59,11 +58,11 @@ export const MovementTransferModal: React.FC<MovementTransferModalProps> = ({
     [clients, clientBalances]
   );
 
-  const [selectedClientId, setSelectedClientId] = useState<string>(selectableClients[0]?.id || '');
-  const [selectedCuveSourceId, setSelectedCuveSourceId] = useState<string>(initialCuveSourceId || (activeCuves[0]?.id || ''));
+  const [selectedClientId, setSelectedClientId] = useState<string>('');
+  const [selectedCuveSourceId, setSelectedCuveSourceId] = useState<string>(initialCuveSourceId || '');
   const [selectedCuveDestId, setSelectedCuveDestId] = useState<string>('');
-  const [quantite, setQuantite] = useState<string>('500');
-  const [motif, setMotif] = useState<string>(defaultMotif);
+  const [quantite, setQuantite] = useState<string>('');
+  const [motif, setMotif] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string>('');
   const backdropProps = useBackdropClose(onClose, isSubmitting);
@@ -79,47 +78,17 @@ export const MovementTransferModal: React.FC<MovementTransferModalProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     setErrorMessage('');
-    setSelectedClientId(prev => {
-      if (prev && selectableClients.some(c => c.id === prev)) return prev;
-      return selectableClients[0]?.id || '';
-    });
-  }, [isOpen, selectableClients]);
-
-  useEffect(() => {
-    setMotif(defaultMotif);
-  }, [defaultMotif]);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    if (initialCuveSourceId && activeCuves.some(c => c.id === initialCuveSourceId)) {
-      setSelectedCuveSourceId(initialCuveSourceId);
-    } else if (cuvesWithClientStock.length > 0) {
-      setSelectedCuveSourceId(prev =>
-        prev && cuvesWithClientStock.some(p => p.cuve.id === prev)
-          ? prev
-          : cuvesWithClientStock[0].cuve.id
-      );
-    } else {
-      setSelectedCuveSourceId(prev =>
-        prev && activeCuves.some(c => c.id === prev) ? prev : activeCuves[0]?.id || ''
-      );
-    }
-  }, [isOpen, initialCuveSourceId, selectedClientId, cuvesWithClientStock, activeCuves]);
-
-  // Choisir une cuve de destination par défaut différente de la source
-  useEffect(() => {
-    if (!isOpen) return;
-    const defaultDest = activeCuves.find(c => c.id !== selectedCuveSourceId);
-    if (defaultDest) {
-      setSelectedCuveDestId(prev =>
-        prev && prev !== selectedCuveSourceId && activeCuves.some(c => c.id === prev)
-          ? prev
-          : defaultDest.id
-      );
-    } else {
-      setSelectedCuveDestId('');
-    }
-  }, [isOpen, selectedCuveSourceId, activeCuves]);
+    setSelectedClientId('');
+    setSelectedCuveSourceId(
+      initialCuveSourceId && activeCuves.some(c => c.id === initialCuveSourceId)
+        ? initialCuveSourceId
+        : ''
+    );
+    setSelectedCuveDestId('');
+    setQuantite('');
+    setMotif('');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, initialCuveSourceId]);
 
   if (!isOpen) return null;
 
@@ -132,7 +101,7 @@ export const MovementTransferModal: React.FC<MovementTransferModalProps> = ({
   const numQty = parseFloat(quantite) || 0;
   const isOverSource = numQty > soldeClientSource;
   const isOverDest = numQty > capDestLibre;
-  const isSameCuve = selectedCuveSourceId === selectedCuveDestId;
+  const isSameCuve = Boolean(selectedCuveSourceId) && selectedCuveSourceId === selectedCuveDestId;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -282,6 +251,9 @@ export const MovementTransferModal: React.FC<MovementTransferModalProps> = ({
               onChange={(e) => setSelectedClientId(e.target.value)}
               className="w-full px-3 py-2 bg-[#120f1e]/90 border border-violet-300/20 rounded-xl text-sm text-white focus:ring-2 focus:ring-sky-400/40 focus:border-sky-400 focus:outline-none"
             >
+              <option value="">
+                {tr(lang, '-- Sélectionner un client / déposant --', '-- اختر الحريف / المودِع --')}
+              </option>
               {selectableClients.map(c => {
                 const bal = clientBalances.find(b => b.client.id === c.id);
                 const tot = bal ? bal.totalStock : 0;
@@ -302,9 +274,18 @@ export const MovementTransferModal: React.FC<MovementTransferModalProps> = ({
               </label>
               <select
                 value={selectedCuveSourceId}
-                onChange={(e) => setSelectedCuveSourceId(e.target.value)}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setSelectedCuveSourceId(val);
+                  if (val && val === selectedCuveDestId) {
+                    setSelectedCuveDestId('');
+                  }
+                }}
                 className="w-full px-2.5 py-2 bg-[#120f1e]/90 border border-violet-300/20 rounded-xl text-xs text-white focus:ring-2 focus:ring-sky-400/40 focus:border-sky-400 focus:outline-none"
               >
+                <option value="">
+                  {tr(lang, '-- Choisir pile origine --', '-- اختر الخزان المصدر --')}
+                </option>
                 {activeCuves.map(cu => {
                   const solde = currentClientBalance?.parCuve.find(p => p.cuve.id === cu.id)?.quantite || 0;
                   return (
@@ -332,8 +313,11 @@ export const MovementTransferModal: React.FC<MovementTransferModalProps> = ({
                 onChange={(e) => setSelectedCuveDestId(e.target.value)}
                 className="w-full px-2.5 py-2 bg-[#120f1e]/90 border border-violet-300/20 rounded-xl text-xs text-white focus:ring-2 focus:ring-sky-400/40 focus:border-sky-400 focus:outline-none"
               >
+                <option value="">
+                  {tr(lang, '-- Choisir pile destination --', '-- اختر الخزان الوجهة --')}
+                </option>
                 {activeCuves.map(cu => (
-                  <option key={cu.id} value={cu.id} disabled={cu.id === selectedCuveSourceId}>
+                  <option key={cu.id} value={cu.id} disabled={Boolean(selectedCuveSourceId) && cu.id === selectedCuveSourceId}>
                     {cu.numero} - {cu.nom} ({formatNumberLocalized(cu.capaciteRestante, lang)} {tr(lang, 'L libre', 'ل متاح')})
                   </option>
                 ))}
@@ -447,9 +431,9 @@ export const MovementTransferModal: React.FC<MovementTransferModalProps> = ({
             </button>
             <button
               type="submit"
-              disabled={isSubmitting || isOverSource || isOverDest || numQty <= 0 || isSameCuve}
+              disabled={isSubmitting || isOverSource || isOverDest || numQty <= 0 || isSameCuve || !selectedClientId || !selectedCuveSourceId || !selectedCuveDestId}
               className={`px-5 py-2.5 min-h-[42px] sm:min-h-0 rounded-full text-xs font-bold shadow-md transition flex items-center justify-center gap-1.5 ${
-                isSubmitting || isOverSource || isOverDest || numQty <= 0 || isSameCuve
+                isSubmitting || isOverSource || isOverDest || numQty <= 0 || isSameCuve || !selectedClientId || !selectedCuveSourceId || !selectedCuveDestId
                   ? 'bg-white/10 text-violet-300/40 cursor-not-allowed'
                   : 'bg-sky-500/25 hover:bg-sky-500/35 border border-sky-400/30 text-sky-100 active:scale-95 cursor-pointer'
               }`}

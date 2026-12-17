@@ -39,9 +39,11 @@ import {
   formatMalaxeursDisplay,
   formatTriturationConfirmError,
   getClientAutocompleteSuggestions,
+  isBatchConfirmed,
   normalizeMalaxeurNumbers,
   parseMalaxeurNumbersFromBatch,
 } from '../../lib/triturationWorkflow';
+import { getLocalTodayIsoDate, normalizeIsoDate } from '../../lib/dateUtils';
 
 interface ProductionQueueProps {
   queueReceptions: OliveReception[];
@@ -111,7 +113,10 @@ export const ProductionQueue: React.FC<ProductionQueueProps> = ({
 }) => {
   const t = translations[lang];
   const isRtl = isRtlLang(lang);
+  const todayStr = getLocalTodayIsoDate();
   const [activeTab, setActiveTab] = useState<'QUEUE' | 'IN_PROGRESS' | 'COMPLETED'>('QUEUE');
+  const [queueDateFilterMode, setQueueDateFilterMode] = useState<'ALL' | 'TODAY' | 'EXACT'>('ALL');
+  const [queueExactDate, setQueueExactDate] = useState<string>(todayStr);
   const [confirmPromptBatchId, setConfirmPromptBatchId] = useState<string | null>(null);
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
   const [confirmError, setConfirmError] = useState<string | null>(null);
@@ -126,11 +131,20 @@ export const ProductionQueue: React.FC<ProductionQueueProps> = ({
     ? allReceptions
     : [...queueReceptions, ...inProgressReceptions];
 
+  const filteredQueueReceptions = useMemo(() => {
+    if (queueDateFilterMode === 'ALL') return queueReceptions;
+    const targetDate = queueDateFilterMode === 'TODAY' ? todayStr : queueExactDate;
+    if (!targetDate) return queueReceptions;
+    return queueReceptions.filter(
+      (r) => normalizeIsoDate(r.date, todayStr) === targetDate
+    );
+  }, [queueReceptions, queueDateFilterMode, queueExactDate, todayStr]);
+
   const totalOlivesInQueue = queueReceptions.reduce(
     (sum, r) => sum + Number(r.net_weight_kg || 0),
     0
   );
-  const confirmedBatches = productionBatches.filter((b) => b.is_confirmed);
+  const confirmedBatches = productionBatches.filter((b) => isBatchConfirmed(b));
   const totalConfirmedOil = confirmedBatches.reduce(
     (sum, b) => sum + Number(b.oil_quantity_litres || 0),
     0
@@ -149,6 +163,12 @@ export const ProductionQueue: React.FC<ProductionQueueProps> = ({
       }),
     [productionBatches, clientSearch, dateFilter]
   );
+
+  const unconfirmedHistoryCount = useMemo(
+    () => filteredHistoryBatches.filter((b) => !isBatchConfirmed(b)).length,
+    [filteredHistoryBatches]
+  );
+  const confirmedHistoryCount = filteredHistoryBatches.length - unconfirmedHistoryCount;
 
   const handleRequestConfirmPrompt = (batch: ProductionBatch) => {
     setConfirmError(null);
@@ -365,30 +385,101 @@ export const ProductionQueue: React.FC<ProductionQueueProps> = ({
       {/* TAB 1: FILE D'ATTENTE — MALAXAGE BUTTON */}
       {activeTab === 'QUEUE' && (
         <div className="erp-glass-surface rounded-2xl overflow-hidden">
-          <div className="p-4 bg-[#251f3f]/70 border-b border-violet-300/12 flex items-center justify-between">
-            <div>
-              <h3 className="font-bold text-white text-sm">
-                {tr(lang, "Lots d'olives pesés en file d'attente", 'دفعات الزيتون الموزونة في انتظار المعجن')}
-              </h3>
-              <p className="text-xs text-violet-300/70">
-                {tr(
-                  lang,
-                  'Cliquez sur « Malaxage » pour attribuer un malaxeur disponible à la pâte d’olives.',
-                  'اضغط على «المعجن / العجن» لتعيين رقم المعلف لبدء العصر.'
-                )}
-              </p>
+          <div className="p-4 bg-[#251f3f]/70 border-b border-violet-300/12 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h3 className="font-bold text-white text-sm">
+                  {tr(lang, "Lots d'olives pesés en file d'attente", 'دفعات الزيتون الموزونة في انتظار المعجن')}
+                </h3>
+                <p className="text-xs text-violet-300/70">
+                  {tr(
+                    lang,
+                    'Cliquez sur « Malaxage » pour attribuer un malaxeur disponible à la pâte d’olives.',
+                    'اضغط على «المعجن / العجن» لتعيين رقم المعلف لبدء العصر.'
+                  )}
+                </p>
+              </div>
+              <span className="font-mono text-xs font-bold px-2.5 py-1 bg-amber-500/15 text-amber-200 border border-amber-400/25 rounded-full self-start sm:self-auto shrink-0">
+                {tr(lang, '{count} lot(s) prêt(s)', '{count} دفعة جاهزة', {
+                  count: filteredQueueReceptions.length,
+                })}
+              </span>
             </div>
-            <span className="font-mono text-xs font-bold px-2.5 py-1 bg-amber-500/15 text-amber-200 border border-amber-400/25 rounded-full">
-              {tr(lang, '{count} lot(s) prêt(s)', '{count} دفعة جاهزة', {
-                count: queueReceptions.length,
-              })}
-            </span>
+
+            {/* File d'Attente Date Filter (Default: Tous les bons) */}
+            <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-violet-300/10">
+              <button
+                type="button"
+                onClick={() => setQueueDateFilterMode('ALL')}
+                className={`min-h-[36px] px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition cursor-pointer ${
+                  queueDateFilterMode === 'ALL'
+                    ? 'bg-violet-600 text-white shadow-[0_6px_16px_-6px_rgba(139,92,246,0.6)] border border-violet-400/35'
+                    : 'bg-white/[0.05] text-violet-200/80 hover:bg-white/[0.1] border border-violet-300/12'
+                }`}
+              >
+                {tr(lang, 'Tous les bons', 'جميع الوصولات')}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setQueueDateFilterMode('TODAY')}
+                className={`min-h-[36px] px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition cursor-pointer ${
+                  queueDateFilterMode === 'TODAY'
+                    ? 'bg-violet-600 text-white shadow-[0_6px_16px_-6px_rgba(139,92,246,0.6)] border border-violet-400/35'
+                    : 'bg-white/[0.05] text-violet-200/80 hover:bg-white/[0.1] border border-violet-300/12'
+                }`}
+              >
+                {tr(lang, "Aujourd'hui", 'اليوم')}
+              </button>
+
+              <div className="relative flex items-center gap-1.5">
+                <div className="relative">
+                  <Calendar
+                    className={`w-3.5 h-3.5 text-violet-300/70 absolute top-1/2 -translate-y-1/2 pointer-events-none ${
+                      isRtl ? 'right-3' : 'left-3'
+                    }`}
+                  />
+                  <input
+                    type="date"
+                    value={queueDateFilterMode === 'EXACT' ? queueExactDate : ''}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val) {
+                        setQueueExactDate(val);
+                        setQueueDateFilterMode('EXACT');
+                      } else {
+                        setQueueDateFilterMode('ALL');
+                      }
+                    }}
+                    aria-label={tr(lang, 'Choisir une date', 'اختر التاريخ')}
+                    className={`min-h-[36px] py-1.5 rounded-full text-xs font-mono font-bold transition focus:outline-none ${
+                      isRtl ? 'pr-8 pl-3' : 'pl-8 pr-3'
+                    } ${
+                      queueDateFilterMode === 'EXACT'
+                        ? 'bg-violet-600/30 text-white border border-violet-400/60 ring-1 ring-violet-400/40'
+                        : 'bg-[#130f21]/90 text-violet-100 border border-violet-300/20 hover:border-violet-400/40'
+                    }`}
+                  />
+                </div>
+
+                {queueDateFilterMode !== 'ALL' && (
+                  <button
+                    type="button"
+                    onClick={() => setQueueDateFilterMode('ALL')}
+                    className="min-h-[36px] px-2.5 py-1 bg-white/[0.06] hover:bg-white/[0.12] border border-violet-300/15 text-violet-200 rounded-full text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                    title={tr(lang, 'Afficher tous les bons', 'عرض جميع الوصولات')}
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            </div>
           </div>
 
           {/* Smartphone Queue Cards (< md) */}
           <div className="md:hidden divide-y divide-violet-300/10">
-            {queueReceptions.length > 0 ? (
-              queueReceptions.map((rec) => (
+            {filteredQueueReceptions.length > 0 ? (
+              filteredQueueReceptions.map((rec) => (
                 <div key={rec.id} className="p-3.5 space-y-2.5">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
@@ -418,8 +509,25 @@ export const ProductionQueue: React.FC<ProductionQueueProps> = ({
                 </div>
               ))
             ) : (
-              <div className="p-8 text-center text-xs text-violet-300/60 italic">
-                {tr(lang, "La file d'attente de trituration est vide.", 'طابور العصر فارغ حالياً.')}
+              <div className="p-8 text-center text-xs text-violet-300/60 italic space-y-2">
+                <p>
+                  {queueReceptions.length > 0
+                    ? tr(
+                        lang,
+                        "Aucun lot en file d'attente pour cette date.",
+                        'لا توجد دفعات في طابور العصر لهذا التاريخ.'
+                      )
+                    : tr(lang, "La file d'attente de trituration est vide.", 'طابور العصر فارغ حالياً.')}
+                </p>
+                {queueReceptions.length > 0 && queueDateFilterMode !== 'ALL' && (
+                  <button
+                    type="button"
+                    onClick={() => setQueueDateFilterMode('ALL')}
+                    className="px-4 py-1.5 erp-pill-cta text-white rounded-full text-xs font-bold not-italic cursor-pointer"
+                  >
+                    {tr(lang, 'Tous les bons', 'جميع الوصولات')}
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -436,8 +544,8 @@ export const ProductionQueue: React.FC<ProductionQueueProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-violet-300/8">
-                {queueReceptions.length > 0 ? (
-                  queueReceptions.map((rec) => (
+                {filteredQueueReceptions.length > 0 ? (
+                  filteredQueueReceptions.map((rec) => (
                     <tr key={rec.id} className="hover:bg-violet-400/[0.06] transition-colors">
                       <td className="p-3.5">
                         <span className="font-mono font-bold text-white block">
@@ -487,11 +595,28 @@ export const ProductionQueue: React.FC<ProductionQueueProps> = ({
                   ))
                 ) : (
                   <tr>
-                    <td colSpan={5} className="p-12 text-center text-violet-300/55 italic">
-                      {tr(
-                        lang,
-                        "La file d'attente de trituration est vide. Enregistrez de nouvelles réceptions d'olives pour alimenter la presse.",
-                        'طابور العصر فارغ حالياً. قم بتسجيل وصولات استلام زيتون جديدة لتزويد خط العصر.'
+                    <td colSpan={5} className="p-12 text-center text-violet-300/55 italic space-y-2">
+                      <div>
+                        {queueReceptions.length > 0
+                          ? tr(
+                              lang,
+                              "Aucun lot en file d'attente pour cette date.",
+                              'لا توجد دفعات في طابور العصر لهذا التاريخ.'
+                            )
+                          : tr(
+                              lang,
+                              "La file d'attente de trituration est vide. Enregistrez de nouvelles réceptions d'olives pour alimenter la presse.",
+                              'طابور العصر فارغ حالياً. قم بتسجيل وصولات استلام زيتون جديدة لتزويد خط العصر.'
+                            )}
+                      </div>
+                      {queueReceptions.length > 0 && queueDateFilterMode !== 'ALL' && (
+                        <button
+                          type="button"
+                          onClick={() => setQueueDateFilterMode('ALL')}
+                          className="mt-2 px-4 py-1.5 erp-pill-cta text-white rounded-full text-xs font-bold not-italic cursor-pointer"
+                        >
+                          {tr(lang, 'Tous les bons', 'جميع الوصولات')}
+                        </button>
                       )}
                     </td>
                   </tr>
@@ -902,12 +1027,17 @@ export const ProductionQueue: React.FC<ProductionQueueProps> = ({
               {/* Smartphone Completed Batches Cards (< md) */}
               <div className="md:hidden divide-y divide-violet-300/10">
                 {filteredHistoryBatches.length > 0 ? (
-                  filteredHistoryBatches.map((b) => {
+                  filteredHistoryBatches.map((b, idx) => {
+                    const batchConfirmed = isBatchConfirmed(b);
+                    const prevConfirmed = idx > 0 ? isBatchConfirmed(filteredHistoryBatches[idx - 1]) : false;
+                    const showUnconfirmedHeader = idx === 0 && !batchConfirmed;
+                    const showConfirmedHeader = batchConfirmed && (idx === 0 || !prevConfirmed);
+
                     const isAwaitingPrompt = confirmPromptBatchId === b.id;
                     const isCurrentlyConfirming = confirmingId === b.id;
                     const canEnterOil =
                       (canCreate || canEdit) &&
-                      !b.is_confirmed &&
+                      !batchConfirmed &&
                       b.oil_destination !== 'STOCKAGE_CUVE';
                     const linkedRec = receptionsLookup.find((r) => r.id === b.reception_id);
                     const isReceptionPaid = linkedRec
@@ -916,7 +1046,26 @@ export const ProductionQueue: React.FC<ProductionQueueProps> = ({
                       : Boolean(b.milling_fee_paid);
 
                     return (
-                      <div key={b.id} className="p-3.5 space-y-2.5">
+                      <React.Fragment key={b.id}>
+                        {showUnconfirmedHeader && (
+                          <div className="px-3.5 py-2 bg-sky-500/10 border-b border-sky-400/20 flex items-center justify-between text-[11px] font-bold text-sky-200">
+                            <span className="inline-flex items-center gap-1.5">
+                              <Cog className="w-3.5 h-3.5" />
+                              {tr(lang, 'Non confirmés (En haut)', 'غير مؤكدة (في الأعلى)')}
+                            </span>
+                            <span className="font-mono">{unconfirmedHistoryCount}</span>
+                          </div>
+                        )}
+                        {showConfirmedHeader && (
+                          <div className="px-3.5 py-2 bg-emerald-500/10 border-b border-emerald-400/20 flex items-center justify-between text-[11px] font-bold text-emerald-200">
+                            <span className="inline-flex items-center gap-1.5">
+                              <Lock className="w-3.5 h-3.5" />
+                              {tr(lang, 'Confirmés (En bas)', 'مؤكدة (في الأسفل)')}
+                            </span>
+                            <span className="font-mono">{confirmedHistoryCount}</span>
+                          </div>
+                        )}
+                        <div className="p-3.5 space-y-2.5">
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
                             <div className="flex items-center gap-2 flex-wrap">
@@ -935,7 +1084,7 @@ export const ProductionQueue: React.FC<ProductionQueueProps> = ({
                             </span>
                           </div>
                           <div className="flex flex-col items-end gap-1 shrink-0">
-                            {b.is_confirmed ? (
+                            {batchConfirmed ? (
                               <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-200 bg-emerald-500/15 px-2 py-0.5 rounded-full border border-emerald-400/25">
                                 <Lock className="w-3 h-3" />
                                 {tr(lang, 'Confirmé', 'مؤكد')}
@@ -990,7 +1139,7 @@ export const ProductionQueue: React.FC<ProductionQueueProps> = ({
                               <span>{tr(lang, 'Saisie Huile', 'إدخال الزيت')}</span>
                             </button>
                           )}
-                          {!b.is_confirmed && canConfirm && !isAwaitingPrompt && (
+                          {!batchConfirmed && canConfirm && !isAwaitingPrompt && (
                             <button
                               type="button"
                               disabled={isCurrentlyConfirming}
@@ -1001,7 +1150,7 @@ export const ProductionQueue: React.FC<ProductionQueueProps> = ({
                               <span>{t.confirm}</span>
                             </button>
                           )}
-                          {!b.is_confirmed && canConfirm && isAwaitingPrompt && (
+                          {!batchConfirmed && canConfirm && isAwaitingPrompt && (
                             <div className="inline-flex items-center gap-1 bg-amber-500/15 border border-amber-400/30 rounded-xl p-1">
                               <button
                                 type="button"
@@ -1041,6 +1190,7 @@ export const ProductionQueue: React.FC<ProductionQueueProps> = ({
                           )}
                         </div>
                       </div>
+                      </React.Fragment>
                     );
                   })
                 ) : (
@@ -1071,7 +1221,12 @@ export const ProductionQueue: React.FC<ProductionQueueProps> = ({
                 </thead>
                 <tbody className="divide-y divide-violet-300/8">
                   {filteredHistoryBatches.length > 0 ? (
-                    filteredHistoryBatches.map((b) => {
+                    filteredHistoryBatches.map((b, idx) => {
+                      const batchConfirmed = isBatchConfirmed(b);
+                      const prevConfirmed = idx > 0 ? isBatchConfirmed(filteredHistoryBatches[idx - 1]) : false;
+                      const showUnconfirmedHeader = idx === 0 && !batchConfirmed;
+                      const showConfirmedHeader = batchConfirmed && (idx === 0 || !prevConfirmed);
+
                       const isAwaitingPrompt = confirmPromptBatchId === b.id;
                       const isCurrentlyConfirming = confirmingId === b.id;
                       const enteredQty =
@@ -1081,7 +1236,7 @@ export const ProductionQueue: React.FC<ProductionQueueProps> = ({
                         b.oil_input_unit === 'L' ? tr(lang, 'L', 'ل') : tr(lang, 'KG', 'كغ');
                       const canEnterOil =
                         (canCreate || canEdit) &&
-                        !b.is_confirmed &&
+                        !batchConfirmed &&
                         b.oil_destination !== 'STOCKAGE_CUVE';
                       const linkedRec = receptionsLookup.find((r) => r.id === b.reception_id);
                       const isReceptionPaid = linkedRec
@@ -1090,7 +1245,38 @@ export const ProductionQueue: React.FC<ProductionQueueProps> = ({
                         : Boolean(b.milling_fee_paid);
 
                       return (
-                        <tr key={b.id} className="hover:bg-violet-400/[0.06] transition-colors">
+                        <React.Fragment key={b.id}>
+                          {showUnconfirmedHeader && (
+                            <tr className="bg-sky-500/10 border-y border-sky-400/20">
+                              <td colSpan={9} className="px-3.5 py-2 text-[11px] font-bold text-sky-200">
+                                <span className="inline-flex items-center gap-1.5">
+                                  <Cog className="w-3.5 h-3.5" />
+                                  {tr(
+                                    lang,
+                                    'Non confirmés — En haut ({count})',
+                                    'غير مؤكدة — في الأعلى ({count})',
+                                    { count: unconfirmedHistoryCount }
+                                  )}
+                                </span>
+                              </td>
+                            </tr>
+                          )}
+                          {showConfirmedHeader && (
+                            <tr className="bg-emerald-500/10 border-y border-emerald-400/20">
+                              <td colSpan={9} className="px-3.5 py-2 text-[11px] font-bold text-emerald-200">
+                                <span className="inline-flex items-center gap-1.5">
+                                  <Lock className="w-3.5 h-3.5" />
+                                  {tr(
+                                    lang,
+                                    'Confirmés & Verrouillés — En bas ({count})',
+                                    'مؤكدة ومقفلة — في الأسفل ({count})',
+                                    { count: confirmedHistoryCount }
+                                  )}
+                                </span>
+                              </td>
+                            </tr>
+                          )}
+                        <tr className="hover:bg-violet-400/[0.06] transition-colors">
                           <td className="p-3.5">
                             <span className="font-mono font-bold text-white block">
                               {b.ticket_number}
@@ -1171,7 +1357,7 @@ export const ProductionQueue: React.FC<ProductionQueueProps> = ({
                           </td>
 
                           <td className="p-3.5 space-y-1">
-                            {b.is_confirmed ? (
+                            {batchConfirmed ? (
                               <div>
                                 <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-200 bg-emerald-500/15 px-2 py-0.5 rounded-md border border-emerald-400/25">
                                   <Lock className="w-3 h-3 text-emerald-300" />
@@ -1219,7 +1405,7 @@ export const ProductionQueue: React.FC<ProductionQueueProps> = ({
                                 </button>
                               )}
 
-                              {!b.is_confirmed && canConfirm && !isAwaitingPrompt && (
+                              {!batchConfirmed && canConfirm && !isAwaitingPrompt && (
                                 <button
                                   type="button"
                                   disabled={isCurrentlyConfirming}
@@ -1231,7 +1417,7 @@ export const ProductionQueue: React.FC<ProductionQueueProps> = ({
                                 </button>
                               )}
 
-                              {!b.is_confirmed && canConfirm && isAwaitingPrompt && (
+                              {!batchConfirmed && canConfirm && isAwaitingPrompt && (
                                 <div className="inline-flex items-center gap-1 bg-amber-500/15 border border-amber-400/30 rounded-lg px-2 py-1">
                                   <button
                                     type="button"
@@ -1281,6 +1467,7 @@ export const ProductionQueue: React.FC<ProductionQueueProps> = ({
                             </div>
                           </td>
                         </tr>
+                        </React.Fragment>
                       );
                     })
                   ) : (
